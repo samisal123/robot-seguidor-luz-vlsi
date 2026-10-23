@@ -28,3 +28,5 @@ sim/*.ghw
 # Sistema operativo
 .DS_Store
 Thumbs.db
+
+quartus/mod/
