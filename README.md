@@ -25,6 +25,11 @@ quartus_pgm -m jtag -o "p;output_files/robot.sof"    # programa la DE10-Lite
 
 Después de correr el script, el proyecto también se abre en la interfaz de Quartus con `quartus/robot.qpf`.
 
+Simulación con GHDL (todos los testbenches, o solo los que se nombren):
+
+```bash
+```
+
 ## Documentación
 
 ## Equipo
