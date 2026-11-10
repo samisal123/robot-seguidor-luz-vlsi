@@ -6,13 +6,13 @@
 -- las teclas de nota, en orden de lectura, son los semitonos
 -- C a B; la columna 4 son A, B, C, D.
 -- Revisa:
---   1) cada una de las 24 teclas de nota da 12*octava + j
+--   1) cada una de las 24 teclas de nota da 12*octava + posicion
 --      (teclado 2 = una octava arriba), en todas las octavas
 --   2) cada tecla de funcion da un pulso de un ciclo en su bit
 --   3) con varias teclas salen las 3 mas graves, de grave a aguda
 --   4) las teclas de funcion no generan notas
 -- La busqueda de notas es en serie (25 ciclos por vuelta), asi que
--- despues de cada cambio de teclas se esperan LAT = 60 ciclos.
+-- despues de cada cambio de teclas se esperan LATENCIA = 60 ciclos.
 -- ============================================================
 library ieee;
 use ieee.std_logic_1164.all;
@@ -22,8 +22,8 @@ entity tb_teclas_notas is
 end entity tb_teclas_notas;
 
 architecture sim of tb_teclas_notas is
-    constant T_CLK : time := 40 ns;
-    constant LAT   : natural := 60;    -- ciclos para ver un cambio de teclas
+    constant T_CLK    : time := 40 ns;
+    constant LATENCIA : natural := 60;    -- ciclos para ver un cambio de teclas
 
     signal clk    : std_logic := '0';
     signal rst    : std_logic := '1';
@@ -40,7 +40,7 @@ architecture sim of tb_teclas_notas is
     type t_idx4 is array (0 to 3) of natural;
     constant TECLA_FUNC : t_idx4 := (3, 7, 11, 15);   -- A, B, C, D
 
-    function nota_i (v : std_logic_vector(20 downto 0); i : natural) return natural is
+    function leer_nota (v : std_logic_vector(20 downto 0); i : natural) return natural is
     begin
         return to_integer(unsigned(v(7 * i + 6 downto 7 * i)));
     end function;
@@ -66,54 +66,54 @@ begin
             end loop;
         end procedure;
 
-        variable k, j    : natural;
-        variable visto   : natural;
+        variable tecla, posicion : natural;
+        variable visto           : natural;
     begin
         rst <= '1';
         ciclos(3);
         rst <= '0';
-        ciclos(LAT);
+        ciclos(LATENCIA);
         assert notas = (notas'range => '0') and func = x"00"
             report "tb_teclas_notas: sin teclas debe haber silencio" severity error;
 
         -- 1) las 24 notas en las octavas 2 a 6
-        for oct in 2 to 6 loop
-            octava <= std_logic_vector(to_unsigned(oct, 3));
-            for t in 0 to 1 loop
-                for s in 0 to 11 loop
-                    k := 16 * t + TECLA_SEMI(s);
-                    j := 12 * t + s;
+        for octava_prueba in 2 to 6 loop
+            octava <= std_logic_vector(to_unsigned(octava_prueba, 3));
+            for teclado in 0 to 1 loop
+                for semitono in 0 to 11 loop
+                    tecla := 16 * teclado + TECLA_SEMI(semitono);
+                    posicion := 12 * teclado + semitono;
                     teclas <= (others => '0');
-                    teclas(k) <= '1';
-                    ciclos(LAT);
+                    teclas(tecla) <= '1';
+                    ciclos(LATENCIA);
                     wait for 1 ns;
-                    assert nota_i(notas, 0) = 12 * oct + j and nota_i(notas, 1) = 0
-                           and nota_i(notas, 2) = 0
-                        report "tb_teclas_notas: tecla " & integer'image(k) & " en octava "
-                               & integer'image(oct) & " dio " & integer'image(nota_i(notas, 0))
+                    assert leer_nota(notas, 0) = 12 * octava_prueba + posicion and leer_nota(notas, 1) = 0
+                           and leer_nota(notas, 2) = 0
+                        report "tb_teclas_notas: tecla " & integer'image(tecla) & " en octava "
+                               & integer'image(octava_prueba) & " dio " & integer'image(leer_nota(notas, 0))
                         severity error;
                     teclas <= (others => '0');
-                    ciclos(LAT);
+                    ciclos(LATENCIA);
                 end loop;
             end loop;
         end loop;
         octava <= "100";
 
         -- 2) y 4) teclas de funcion: pulso de un ciclo y sin notas
-        for t in 0 to 1 loop
-            for f in 0 to 3 loop
-                k := 16 * t + TECLA_FUNC(f);
-                teclas(k) <= '1';
+        for teclado in 0 to 1 loop
+            for funcion in 0 to 3 loop
+                tecla := 16 * teclado + TECLA_FUNC(funcion);
+                teclas(tecla) <= '1';
                 visto := 0;
-                for c in 1 to LAT loop
+                for c in 1 to LATENCIA loop
                     wait until rising_edge(clk);
                     wait for 1 ns;
-                    if func(4 * t + f) = '1' then
+                    if func(4 * teclado + funcion) = '1' then
                         visto := visto + 1;
                     end if;
-                    for o in 0 to 7 loop
-                        if o /= 4 * t + f then
-                            assert func(o) = '0'
+                    for octava_inicial in 0 to 7 loop
+                        if octava_inicial /= 4 * teclado + funcion then
+                            assert func(octava_inicial) = '0'
                                 report "tb_teclas_notas: pulso de funcion en el bit equivocado"
                                 severity error;
                         end if;
@@ -122,9 +122,9 @@ begin
                         report "tb_teclas_notas: una tecla de funcion genero nota" severity error;
                 end loop;
                 assert visto = 1
-                    report "tb_teclas_notas: la funcion " & integer'image(4 * t + f)
+                    report "tb_teclas_notas: la funcion " & integer'image(4 * teclado + funcion)
                            & " dio " & integer'image(visto) & " pulsos" severity error;
-                teclas(k) <= '0';
+                teclas(tecla) <= '0';
                 ciclos(3);
             end loop;
         end loop;
@@ -132,36 +132,36 @@ begin
         -- 3) varias teclas: #, 1 (teclado 1) y 3 (teclado 2)
         teclas <= (others => '0');
         teclas(14) <= '1';            -- B4 = 59
-        ciclos(LAT);
+        ciclos(LATENCIA);
         teclas(0) <= '1';             -- C4 = 48
-        ciclos(LAT);
+        ciclos(LATENCIA);
         teclas(16 + 2) <= '1';        -- D5 = 62
-        ciclos(LAT);
+        ciclos(LATENCIA);
         wait for 1 ns;
-        assert nota_i(notas, 0) = 48 and nota_i(notas, 1) = 59 and nota_i(notas, 2) = 62
+        assert leer_nota(notas, 0) = 48 and leer_nota(notas, 1) = 59 and leer_nota(notas, 2) = 62
             report "tb_teclas_notas: acorde mal ordenado" severity error;
         -- una cuarta tecla mas aguda no entra; una mas grave desplaza a la mas aguda
         teclas(16 + 14) <= '1';       -- B5 = 71
-        ciclos(LAT);
+        ciclos(LATENCIA);
         wait for 1 ns;
-        assert nota_i(notas, 0) = 48 and nota_i(notas, 1) = 59 and nota_i(notas, 2) = 62
+        assert leer_nota(notas, 0) = 48 and leer_nota(notas, 1) = 59 and leer_nota(notas, 2) = 62
             report "tb_teclas_notas: la cuarta nota aguda no debe entrar" severity error;
         teclas(1) <= '1';             -- C#4 = 49
-        ciclos(LAT);
+        ciclos(LATENCIA);
         wait for 1 ns;
-        assert nota_i(notas, 0) = 48 and nota_i(notas, 1) = 49 and nota_i(notas, 2) = 59
+        assert leer_nota(notas, 0) = 48 and leer_nota(notas, 1) = 49 and leer_nota(notas, 2) = 59
             report "tb_teclas_notas: deben quedar las 3 notas mas graves" severity error;
         -- soltar la C#4: regresa la D5
         teclas(1) <= '0';
-        ciclos(LAT);
+        ciclos(LATENCIA);
         wait for 1 ns;
-        assert nota_i(notas, 0) = 48 and nota_i(notas, 1) = 59 and nota_i(notas, 2) = 62
+        assert leer_nota(notas, 0) = 48 and leer_nota(notas, 1) = 59 and leer_nota(notas, 2) = 62
             report "tb_teclas_notas: al soltar debe regresar la siguiente nota" severity error;
         -- cambiar la octava con las teclas presionadas
         octava <= "011";
-        ciclos(LAT);
+        ciclos(LATENCIA);
         wait for 1 ns;
-        assert nota_i(notas, 0) = 36 and nota_i(notas, 1) = 47 and nota_i(notas, 2) = 50
+        assert leer_nota(notas, 0) = 36 and leer_nota(notas, 1) = 47 and leer_nota(notas, 2) = 50
             report "tb_teclas_notas: el cambio de octava no se aplico" severity error;
 
         -- reset

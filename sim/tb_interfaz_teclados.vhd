@@ -19,28 +19,28 @@ end entity tb_interfaz_teclados;
 architecture sim of tb_interfaz_teclados is
     constant T_CLK : time := 20 ns;
 
-    signal clk      : std_logic := '0';
-    signal rst      : std_logic := '1';
-    signal tick_1ms : std_logic := '0';
+    signal clk                : std_logic := '0';
+    signal rst                : std_logic := '1';
+    signal tick_1ms           : std_logic := '0';
     signal tec1_col, tec2_col : std_logic_vector(3 downto 0);
     signal tec1_fil, tec2_fil : std_logic_vector(3 downto 0);
-    signal teclas   : std_logic_vector(31 downto 0);
-    signal pres1, pres2 : std_logic_vector(15 downto 0) := (others => '0');
-    signal fin      : boolean := false;
+    signal teclas             : std_logic_vector(31 downto 0);
+    signal presion1, presion2 : std_logic_vector(15 downto 0) := (others => '0');
+    signal fin                : boolean := false;
 begin
 
     clk <= not clk after T_CLK / 2 when not fin;
 
-    process (clk)
-        variable c : natural := 0;
+    generar_tick_1ms : process (clk)
+        variable contador : natural := 0;
     begin
         if rising_edge(clk) then
             tick_1ms <= '0';
-            if c = 19 then
-                c := 0;
+            if contador = 19 then
+                contador := 0;
                 tick_1ms <= '1';
             else
-                c := c + 1;
+                contador := contador + 1;
             end if;
         end if;
     end process;
@@ -58,9 +58,9 @@ begin
         );
 
     teclado1 : entity work.modelo_teclado
-        port map (filas => tec1_fil, cols => tec1_col, presion => pres1);
+        port map (filas => tec1_fil, cols => tec1_col, presion => presion1);
     teclado2 : entity work.modelo_teclado
-        port map (filas => tec2_fil, cols => tec2_col, presion => pres2);
+        port map (filas => tec2_fil, cols => tec2_col, presion => presion2);
 
     -- 1) colector abierto
     filas : process (clk)
@@ -68,13 +68,13 @@ begin
     begin
         if rising_edge(clk) and rst = '0' then
             ceros := 0;
-            for r in 0 to 3 loop
-                assert tec1_fil(r) = '0' or tec1_fil(r) = 'Z'
+            for fila in 0 to 3 loop
+                assert tec1_fil(fila) = '0' or tec1_fil(fila) = 'Z'
                     report "tb_interfaz_teclados: fila del teclado 1 distinta de 0 o Z" severity error;
-                assert tec2_fil(r) = tec1_fil(r)
+                assert tec2_fil(fila) = tec1_fil(fila)
                     report "tb_interfaz_teclados: los dos teclados deben barrer la misma fila"
                     severity error;
-                if tec1_fil(r) = '0' then
+                if tec1_fil(fila) = '0' then
                     ceros := ceros + 1;
                 end if;
             end loop;
@@ -93,7 +93,7 @@ begin
             wait for 1 ns;
         end procedure;
 
-        variable esp : std_logic_vector(31 downto 0);
+        variable esperado : std_logic_vector(31 downto 0);
     begin
         wait for 10 * T_CLK;
         wait until rising_edge(clk);
@@ -102,31 +102,31 @@ begin
         assert teclas = x"00000000" report "tb_interfaz_teclados: sin teclas" severity error;
 
         -- 2) las 32 teclas una por una
-        for k in 0 to 31 loop
-            if k < 16 then
-                pres1(k) <= '1';
+        for tecla in 0 to 31 loop
+            if tecla < 16 then
+                presion1(tecla) <= '1';
             else
-                pres2(k - 16) <= '1';
+                presion2(tecla - 16) <= '1';
             end if;
             espera_ms(26);
-            esp := (others => '0');
-            esp(k) := '1';
-            assert teclas = esp
-                report "tb_interfaz_teclados: la tecla " & integer'image(k) & " no llego a su bit"
+            esperado := (others => '0');
+            esperado(tecla) := '1';
+            assert teclas = esperado
+                report "tb_interfaz_teclados: la tecla " & integer'image(tecla) & " no llego a su bit"
                 severity error;
-            pres1 <= (others => '0');
-            pres2 <= (others => '0');
+            presion1 <= (others => '0');
+            presion2 <= (others => '0');
             espera_ms(26);
         end loop;
 
         -- 3) misma columna, filas 0 y 3, en el teclado 2
-        pres2(0)  <= '1';
-        pres2(12) <= '1';
+        presion2(0)  <= '1';
+        presion2(12) <= '1';
         espera_ms(26);
-        esp := (others => '0');
-        esp(16 + 0)  := '1';
-        esp(16 + 12) := '1';
-        assert teclas = esp
+        esperado          := (others => '0');
+        esperado(16 + 0)  := '1';
+        esperado(16 + 12) := '1';
+        assert teclas = esperado
             report "tb_interfaz_teclados: dos teclas de la misma columna" severity error;
 
         report "tb_interfaz_teclados: OK";

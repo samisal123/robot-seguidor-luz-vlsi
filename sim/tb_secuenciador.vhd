@@ -54,12 +54,12 @@ architecture sim of tb_secuenciador is
     constant MAX_REG : natural := 400;
     type t_sets is array (0 to MAX_REG - 1) of std_logic_vector(20 downto 0);
     type t_nums is array (0 to MAX_REG - 1) of natural;
-    signal reg_set   : t_sets;
-    signal reg_tick  : t_nums;
-    signal n_reg     : natural := 0;
-    signal borra_reg : boolean := false;
+    signal reg_set       : t_sets;
+    signal reg_tick      : t_nums;
+    signal num_registros : natural := 0;
+    signal borra_reg     : boolean := false;
 
-    function arma (a, b, c : natural) return std_logic_vector is
+    function armar_conjunto (a, b, c : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(c, 7)) & std_logic_vector(to_unsigned(b, 7))
                & std_logic_vector(to_unsigned(a, 7));
@@ -72,15 +72,15 @@ architecture sim of tb_secuenciador is
     type t_sec_sets is array (0 to N_SEC - 1) of std_logic_vector(20 downto 0);
     type t_sec_durs is array (0 to N_SEC - 1) of natural;
     constant SEC_SET : t_sec_sets := (
-        SILENCIO, arma(57, 0, 0), arma(57, 60, 0), SILENCIO,
-        arma(59, 0, 0), arma(59, 62, 66), SILENCIO);
+        SILENCIO, armar_conjunto(57, 0, 0), armar_conjunto(57, 60, 0), SILENCIO,
+        armar_conjunto(59, 0, 0), armar_conjunto(59, 62, 66), SILENCIO);
     constant SEC_DUR : t_sec_durs := (5, 10, 7, 3, 4, 12, 6);
 begin
 
     clk <= not clk after T_CLK / 2 when not fin;
 
     -- ticks de per_tick ciclos; n_ticks cuenta los ticks que ya vio el DUT
-    process (clk)
+    generar_ticks : process (clk)
         variable c : natural := 0;
     begin
         if rising_edge(clk) then
@@ -114,19 +114,19 @@ begin
         );
 
     monitor : process (clk)
-        variable ant : std_logic_vector(20 downto 0) := (others => '0');
-        variable n   : natural := 0;
+        variable salida_previa : std_logic_vector(20 downto 0) := (others => '0');
+        variable n             : natural := 0;
     begin
         if rising_edge(clk) then
             if borra_reg then
                 n := 0;
-            elsif salida /= ant and n < MAX_REG then
+            elsif salida /= salida_previa and n < MAX_REG then
                 reg_set(n)  <= salida;
                 reg_tick(n) <= n_ticks;
                 n := n + 1;
             end if;
-            ant := salida;
-            n_reg <= n;
+            salida_previa := salida;
+            num_registros <= n;
         end if;
     end process;
 
@@ -169,9 +169,9 @@ begin
             borra_reg <= false;
         end procedure;
 
-        variable dur  : natural;
-        variable t0   : natural;
-        variable tfin : natural;
+        variable duracion    : natural;
+        variable tick_inicio : natural;
+        variable tick_fin    : natural;
     begin
         rst <= '1';
         ciclos(5);
@@ -208,7 +208,7 @@ begin
         limpia_registro;
         tras_tick;
         pulso(cmd_reproducir);
-        t0 := n_ticks;
+        tick_inicio := n_ticks;
         ciclos(3);
         assert estado = S_REPRODUCE report "tb_secuenciador: debe reproducir" severity error;
         -- 4) posicion durante la reproduccion (a mitad del evento 3)
@@ -219,30 +219,30 @@ begin
         assert to_integer(unsigned(posicion)) = 3
             report "tb_secuenciador: posicion al reproducir incorrecta" severity error;
         wait until estado = S_ESPERA for 1 ms;
-        tfin := n_ticks;
+        tick_fin := n_ticks;
         ciclos(2);
         assert estado = S_ESPERA and salida = SILENCIO
             report "tb_secuenciador: al terminar debe quedar en espera y en silencio" severity error;
         -- primer y ultimo evento (silencios): contra el inicio y el fin
-        assert reg_tick(0) - t0 = SEC_DUR(0)
-            report "tb_secuenciador: el silencio inicial duro " & integer'image(reg_tick(0) - t0)
+        assert reg_tick(0) - tick_inicio = SEC_DUR(0)
+            report "tb_secuenciador: el silencio inicial duro " & integer'image(reg_tick(0) - tick_inicio)
             severity error;
-        assert tfin - reg_tick(N_SEC - 2) = SEC_DUR(N_SEC - 1)
+        assert tick_fin - reg_tick(N_SEC - 2) = SEC_DUR(N_SEC - 1)
             report "tb_secuenciador: el silencio final duro "
-                   & integer'image(tfin - reg_tick(N_SEC - 2)) severity error;
+                   & integer'image(tick_fin - reg_tick(N_SEC - 2)) severity error;
         -- cambios: silencio inicial no es cambio (la salida ya era 0),
         -- luego los eventos 1 a 6 y el silencio final (evento 6)
-        assert n_reg = N_SEC - 1
-            report "tb_secuenciador: cambios de salida: " & integer'image(n_reg) severity error;
+        assert num_registros = N_SEC - 1
+            report "tb_secuenciador: cambios de salida: " & integer'image(num_registros) severity error;
         for i in 1 to N_SEC - 1 loop
             assert reg_set(i - 1) = SEC_SET(i)
                 report "tb_secuenciador: evento " & integer'image(i) & " con notas incorrectas"
                 severity error;
         end loop;
         for i in 1 to N_SEC - 2 loop
-            dur := reg_tick(i) - reg_tick(i - 1);
-            assert dur = SEC_DUR(i)
-                report "tb_secuenciador: evento " & integer'image(i) & " duro " & integer'image(dur)
+            duracion := reg_tick(i) - reg_tick(i - 1);
+            assert duracion = SEC_DUR(i)
+                report "tb_secuenciador: evento " & integer'image(i) & " duro " & integer'image(duracion)
                        & " ms en vez de " & integer'image(SEC_DUR(i)) severity error;
         end loop;
 
@@ -262,13 +262,13 @@ begin
         -- dos ticks) y finalizar justo despues de un cambio: ninguno
         -- de los dos se guarda (duracion 0)
         tras_tick;
-        conjunto <= arma(50, 0, 0);
+        conjunto <= armar_conjunto(50, 0, 0);
         pulso(cmd_grabar);
-        toca(arma(50, 0, 0), 5);
-        conjunto <= arma(51, 0, 0);
+        toca(armar_conjunto(50, 0, 0), 5);
+        conjunto <= armar_conjunto(51, 0, 0);
         ciclos(2);
-        toca(arma(53, 0, 0), 4);
-        conjunto <= arma(52, 0, 0);
+        toca(armar_conjunto(53, 0, 0), 4);
+        conjunto <= armar_conjunto(52, 0, 0);
         ciclos(1);
         pulso(cmd_parar);
         ciclos(2);
@@ -278,13 +278,13 @@ begin
 
         -- 7) memoria llena
         tras_tick;
-        conjunto <= arma(40, 0, 0);
+        conjunto <= armar_conjunto(40, 0, 0);
         pulso(cmd_grabar);
         for i in 0 to 299 loop
             if i mod 2 = 0 then
-                toca(arma(40, 0, 0), 1);
+                toca(armar_conjunto(40, 0, 0), 1);
             else
-                toca(arma(41, 0, 0), 1);
+                toca(armar_conjunto(41, 0, 0), 1);
             end if;
             if i = 256 then
                 assert estado = S_ESPERA and llena = '1'
@@ -299,14 +299,14 @@ begin
         pulso(cmd_reproducir);
         wait until estado = S_ESPERA for 1 ms;
         ciclos(2);
-        assert n_reg = 257
-            report "tb_secuenciador: se esperaban 257 cambios y hubo " & integer'image(n_reg)
+        assert num_registros = 257
+            report "tb_secuenciador: se esperaban 257 cambios y hubo " & integer'image(num_registros)
             severity error;
         for i in 0 to 255 loop
             if i mod 2 = 0 then
-                assert reg_set(i) = arma(40, 0, 0) report "tb_secuenciador: evento par" severity error;
+                assert reg_set(i) = armar_conjunto(40, 0, 0) report "tb_secuenciador: evento par" severity error;
             else
-                assert reg_set(i) = arma(41, 0, 0) report "tb_secuenciador: evento impar" severity error;
+                assert reg_set(i) = armar_conjunto(41, 0, 0) report "tb_secuenciador: evento impar" severity error;
             end if;
             assert reg_tick(i + 1) - reg_tick(i) = 1
                 report "tb_secuenciador: los eventos de memoria llena duran 1 ms" severity error;
@@ -317,19 +317,19 @@ begin
         -- ms se pierde ni se cuenta dos veces (la reproduccion dura
         -- exactamente lo que duro la grabacion)
         tras_tick;
-        conjunto <= arma(60, 0, 0);
+        conjunto <= armar_conjunto(60, 0, 0);
         pulso(cmd_grabar);
-        t0 := n_ticks;
+        tick_inicio := n_ticks;
         for i in 1 to 3 loop
             tras_tick;
             tras_tick;
             ciclos(per_tick - 1);          -- el cambio cae en el siguiente tick
-            conjunto <= arma(60 + i, 0, 0);
+            conjunto <= armar_conjunto(60 + i, 0, 0);
         end loop;
         tras_tick;
         tras_tick;
         pulso(cmd_parar);
-        dur := n_ticks - t0;               -- ms que duro la grabacion
+        duracion := n_ticks - tick_inicio;               -- ms que duro la grabacion
         ciclos(2);
         assert to_integer(unsigned(eventos)) = 4
             report "tb_secuenciador: se esperaban 4 eventos alineados con el tick" severity error;
@@ -337,20 +337,20 @@ begin
         limpia_registro;
         tras_tick;
         pulso(cmd_reproducir);
-        t0 := n_ticks;
+        tick_inicio := n_ticks;
         wait until estado = S_ESPERA for 1 ms;
-        tfin := n_ticks;
-        assert tfin - t0 = dur
+        tick_fin := n_ticks;
+        assert tick_fin - tick_inicio = duracion
             report "tb_secuenciador: con cambios en el tick la reproduccion duro "
-                   & integer'image(tfin - t0) & " ms en vez de " & integer'image(dur) severity error;
+                   & integer'image(tick_fin - tick_inicio) & " ms en vez de " & integer'image(duracion) severity error;
 
         -- 8) nota de 65 635 ms (tick de 2 ciclos)
         per_tick <= 2;
         tras_tick;
         tras_tick;
-        conjunto <= arma(45, 0, 0);
+        conjunto <= armar_conjunto(45, 0, 0);
         pulso(cmd_grabar);
-        toca(arma(45, 0, 0), 65535 + 100);
+        toca(armar_conjunto(45, 0, 0), 65535 + 100);
         pulso(cmd_parar);
         ciclos(2);
         assert to_integer(unsigned(eventos)) = 2
@@ -359,15 +359,15 @@ begin
         limpia_registro;
         tras_tick;
         pulso(cmd_reproducir);
-        t0 := n_ticks;
+        tick_inicio := n_ticks;
         wait until estado = S_ESPERA for 10 ms;
         ciclos(2);
-        assert n_reg = 2 and reg_set(0) = arma(45, 0, 0) and reg_set(1) = SILENCIO
+        assert num_registros = 2 and reg_set(0) = armar_conjunto(45, 0, 0) and reg_set(1) = SILENCIO
             report "tb_secuenciador: la nota larga debe sonar sin cortes" severity error;
-        assert reg_tick(0) - t0 <= 1
+        assert reg_tick(0) - tick_inicio <= 1
             report "tb_secuenciador: la nota larga empezo tarde" severity error;
-        assert reg_tick(1) - t0 = 65535 + 100
-            report "tb_secuenciador: la nota larga duro " & integer'image(reg_tick(1) - t0)
+        assert reg_tick(1) - tick_inicio = 65535 + 100
+            report "tb_secuenciador: la nota larga duro " & integer'image(reg_tick(1) - tick_inicio)
             severity error;
 
         report "tb_secuenciador: OK";

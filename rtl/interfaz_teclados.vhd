@@ -6,8 +6,8 @@
 --   - maneja las filas en colector abierto: la fila activa va a
 --     '0' y las demas a alta impedancia, para que dos teclas de
 --     la misma columna nunca pongan en corto dos salidas
--- Las columnas necesitan pull-up (el interno de la FPGA, ver
--- quartus/pines.tcl).
+-- Las columnas necesitan pull-up (el interno de la FPGA,
+-- asignado en quartus/sintetizador.qsf).
 -- teclas: '1' = presionada; teclado k, fila r, columna c en el
 -- bit 16k + 4r + c.
 -- ============================================================
@@ -31,16 +31,18 @@ entity interfaz_teclados is
 end entity interfaz_teclados;
 
 architecture estructural of interfaz_teclados is
-    signal col_raw : std_logic_vector(7 downto 0);
-    signal col_s   : std_logic_vector(7 downto 0);
-    signal filas   : std_logic_vector(3 downto 0);
+    signal columnas_crudas : std_logic_vector(7 downto 0);   -- como llegan de los pines
+    signal columnas_sinc   : std_logic_vector(7 downto 0);   -- ya en el dominio del reloj
+    signal filas           : std_logic_vector(3 downto 0);   -- '0' = fila activa
 begin
 
-    col_raw <= tec2_col & tec1_col;
+    -- Las 8 columnas pasan por el sincronizador antes del barrido.
+    -- Arranca en '1' porque en reposo las columnas estan en alto.
+    columnas_crudas <= tec2_col & tec1_col;
 
     u_sync : entity work.sync_2ff
         generic map (WIDTH => 8, INIT => '1')
-        port map (clk => clk, d => col_raw, q => col_s);
+        port map (clk => clk, d => columnas_crudas, q => columnas_sinc);
 
     u_scan : entity work.teclado_scan
         generic map (
@@ -51,14 +53,16 @@ begin
             rst      => rst,
             tick_1ms => tick_1ms,
             filas    => filas,
-            col1     => col_s(3 downto 0),
-            col2     => col_s(7 downto 4),
+            col1     => columnas_sinc(3 downto 0),
+            col2     => columnas_sinc(7 downto 4),
             teclas   => teclas
         );
 
-    colector_abierto : for r in 0 to 3 generate
-        tec1_fil(r) <= '0' when filas(r) = '0' else 'Z';
-        tec2_fil(r) <= '0' when filas(r) = '0' else 'Z';
+    -- Las filas nunca se manejan en '1': la activa va a '0' y las
+    -- demas quedan en alta impedancia
+    colector_abierto : for indice_fila in 0 to 3 generate
+        tec1_fil(indice_fila) <= '0' when filas(indice_fila) = '0' else 'Z';
+        tec2_fil(indice_fila) <= '0' when filas(indice_fila) = '0' else 'Z';
     end generate;
 
 end architecture estructural;

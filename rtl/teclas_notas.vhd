@@ -17,11 +17,13 @@
 --           (bits 0 a 3) y del teclado 2 (bits 4 a 7).
 --
 -- Las notas se buscan en serie, una tecla por ciclo, con un solo
--- sumador (base + j) en lugar de 24 comparaciones en paralelo:
+-- sumador (nota_base + indice_nota) en lugar de 24 comparaciones
+-- en paralelo:
 --   ciclo 24     copia las 24 teclas de nota (foto) y la octava,
 --                publica el resultado anterior y reinicia la busqueda
---   ciclos 0-23  si la tecla j de la foto esta presionada y aun hay
---                lugar, guarda base + j en el siguiente lugar
+--   ciclos 0-23  si la tecla indice_nota de la foto esta presionada
+--                y aun cabe, guarda nota_base + indice_nota como la
+--                siguiente nota hallada
 -- Una vuelta dura 25 ciclos (1 us a 25 MHz); las teclas cambian
 -- cada milisegundo, asi que la latencia no se nota.
 -- ============================================================
@@ -41,80 +43,87 @@ entity teclas_notas is
 end entity teclas_notas;
 
 architecture rtl of teclas_notas is
-    -- indice de tecla de la nota j (0..23): teclado j/12, semitono j mod 12
-    function tecla_de_nota (j : natural) return natural is
-        variable t, s : natural;
+    -- Bit de teclas que corresponde a la nota numero posicion (0..23):
+    -- teclado posicion / 12, semitono posicion mod 12, tres semitonos
+    -- por fila en las columnas 0 a 2
+    function calcular_tecla_nota (posicion : natural) return natural is
+        variable teclado, semitono : natural;
     begin
-        t := j / 12;
-        s := j mod 12;
-        return 16 * t + 4 * (s / 3) + (s mod 3);
+        teclado  := posicion / 12;
+        semitono := posicion mod 12;
+        return 16 * teclado + 4 * (semitono / 3) + (semitono mod 3);
     end function;
 
-    -- indice de tecla de la funcion f (0..7): teclado f/4, fila f mod 4, columna 3
-    function tecla_de_func (f : natural) return natural is
+    -- Bit de teclas de la funcion numero (0..7): teclado numero / 4,
+    -- fila numero mod 4, columna 3
+    function calcular_tecla_funcion (numero : natural) return natural is
     begin
-        return 16 * (f / 4) + 4 * (f mod 4) + 3;
+        return 16 * (numero / 4) + 4 * (numero mod 4) + 3;
     end function;
 
     subtype t_nota is unsigned(6 downto 0);
-    type t_lugares is array (0 to 2) of t_nota;
+    type t_notas_halladas is array (0 to 2) of t_nota;
 
-    signal j       : natural range 0 to 24 := 24;
-    signal foto    : std_logic_vector(23 downto 0) := (others => '0');   -- nota j en el bit j
-    signal base    : t_nota := (others => '0');
-    signal lugar   : t_lugares := (others => (others => '0'));
-    signal cuantas : natural range 0 to 3 := 0;
+    signal indice_nota    : natural range 0 to 24 := 24;   -- tecla que se revisa; 24 = cierre
+    signal foto           : std_logic_vector(23 downto 0) := (others => '0');   -- nota k en el bit k
+    signal nota_base      : t_nota := (others => '0');
+    signal notas_halladas : t_notas_halladas := (others => (others => '0'));
+    signal num_halladas   : natural range 0 to 3 := 0;
 
-    signal f_ant   : std_logic_vector(7 downto 0) := (others => '0');
-    signal f_now   : std_logic_vector(7 downto 0);
-    signal s_notas : std_logic_vector(20 downto 0) := (others => '0');
-    signal s_func  : std_logic_vector(7 downto 0) := (others => '0');
+    signal funciones_previas : std_logic_vector(7 downto 0) := (others => '0');
+    signal funciones_ahora   : std_logic_vector(7 downto 0);
+    signal notas_reg         : std_logic_vector(20 downto 0) := (others => '0');
+    signal funciones_reg     : std_logic_vector(7 downto 0) := (others => '0');
 begin
 
-    -- teclas de funcion en orden de bit
-    gen_func : for f in 0 to 7 generate
-        f_now(f) <= teclas(tecla_de_func(f));
+    -- Las 8 teclas de funcion, en el orden de bits de func
+    gen_func : for indice_funcion in 0 to 7 generate
+        funciones_ahora(indice_funcion) <= teclas(calcular_tecla_funcion(indice_funcion));
     end generate;
 
-    process (clk)
-        variable n : t_nota;
+    -- Dos tareas en paralelo: detectar el flanco de las teclas de
+    -- funcion y recorrer las 24 teclas de nota una por ciclo
+    buscar_notas : process (clk)
+        variable nota : t_nota;
     begin
         if rising_edge(clk) then
-            -- funciones: flanco de subida, un ciclo
-            f_ant  <= f_now;
-            s_func <= f_now and not f_ant;
+            -- funciones: pulso de un ciclo en el flanco de subida
+            funciones_previas <= funciones_ahora;
+            funciones_reg     <= funciones_ahora and not funciones_previas;
 
             if rst = '1' then
-                j       <= 24;
-                foto    <= (others => '0');
-                lugar   <= (others => (others => '0'));
-                cuantas <= 0;
-                s_notas <= (others => '0');
-                s_func  <= (others => '0');
-            elsif j = 24 then
+                indice_nota    <= 24;
+                foto           <= (others => '0');
+                notas_halladas <= (others => (others => '0'));
+                num_halladas   <= 0;
+                notas_reg      <= (others => '0');
+                funciones_reg  <= (others => '0');
+            elsif indice_nota = 24 then
                 -- publica la busqueda anterior y toma la foto nueva
-                s_notas <= std_logic_vector(lugar(2)) & std_logic_vector(lugar(1))
-                           & std_logic_vector(lugar(0));
-                for k in 0 to 23 loop
-                    foto(k) <= teclas(tecla_de_nota(k));
+                notas_reg <= std_logic_vector(notas_halladas(2)) &
+                             std_logic_vector(notas_halladas(1)) &
+                             std_logic_vector(notas_halladas(0));
+                for indice in 0 to 23 loop
+                    foto(indice) <= teclas(calcular_tecla_nota(indice));
                 end loop;
-                base    <= to_unsigned(12 * to_integer(unsigned(octava)), 7);
-                lugar   <= (others => (others => '0'));
-                cuantas <= 0;
-                j       <= 0;
+                nota_base      <= to_unsigned(12 * to_integer(unsigned(octava)), 7);
+                notas_halladas <= (others => (others => '0'));
+                num_halladas   <= 0;
+                indice_nota    <= 0;
             else
-                -- una tecla por ciclo, de la mas grave a la mas aguda
-                if foto(j) = '1' and cuantas < 3 then
-                    n := base + to_unsigned(j, 7);
-                    lugar(cuantas) <= n;
-                    cuantas <= cuantas + 1;
+                -- una tecla por ciclo, de la mas grave a la mas aguda;
+                -- despues de 3 notas las demas se ignoran
+                if foto(indice_nota) = '1' and num_halladas < 3 then
+                    nota := nota_base + to_unsigned(indice_nota, 7);
+                    notas_halladas(num_halladas) <= nota;
+                    num_halladas                 <= num_halladas + 1;
                 end if;
-                j <= j + 1;
+                indice_nota <= indice_nota + 1;
             end if;
         end if;
     end process;
 
-    notas <= s_notas;
-    func  <= s_func;
+    notas <= notas_reg;
+    func  <= funciones_reg;
 
 end architecture rtl;

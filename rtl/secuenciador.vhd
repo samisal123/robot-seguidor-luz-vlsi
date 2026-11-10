@@ -8,12 +8,12 @@
 -- evento que termina; asi quedan las notas, los acordes, los
 -- silencios y sus duraciones, en orden.
 --
--- Base de tiempo: t_ms cuenta los ticks de 1 ms todo el tiempo.
--- inicio guarda el ms en que empezo el evento en curso y la
--- duracion es t_ms - inicio (modulo 2**17). Al reproducir, el
--- evento siguiente empieza en inicio + duracion; asi la
--- latencia de la maquina de estados no pierde ticks ni acumula
--- error a lo largo de la secuencia.
+-- Base de tiempo: tiempo_ms cuenta los ticks de 1 ms todo el
+-- tiempo. inicio_evento guarda el ms en que empezo el evento en
+-- curso y su duracion es tiempo_ms - inicio_evento (modulo 2**17).
+-- Al reproducir, el evento siguiente empieza en inicio_evento +
+-- duracion; asi la latencia de la maquina de estados no pierde
+-- ticks ni acumula error a lo largo de la secuencia.
 --
 -- Maquina de estados:
 --   ESPERA    no hace nada; la salida es silencio.
@@ -24,7 +24,7 @@
 --             guarda y sigue como un evento nuevo.
 --             cmd_parar -> guarda el ultimo evento -> ESPERA
 --             al guardar el evento 256 (memoria llena) -> ESPERA
---   LEER      la RAM entrega el evento p             -> CARGAR
+--   LEER      la RAM entrega el evento indice_evento -> CARGAR
 --   CARGAR    pone las notas del evento en la salida -> TOCAR
 --   TOCAR     al cumplirse la duracion pasa al siguiente evento
 --             (LEER) o, si era el ultimo, termina en silencio
@@ -57,26 +57,27 @@ entity secuenciador is
 end entity secuenciador;
 
 architecture rtl of secuenciador is
-    type t_est is (ESPERA, GRABANDO, LEER, CARGAR, TOCAR);
+    type t_estado is (ESPERA, GRABANDO, LEER, CARGAR, TOCAR);
     constant DUR_MAX : natural := 65535;
     constant N_MAX   : natural := 256;
 
-    signal est      : t_est := ESPERA;
-    signal n_ev     : natural range 0 to N_MAX := 0;        -- eventos guardados
-    signal p        : natural range 0 to N_MAX - 1 := 0;    -- evento que suena
-    signal actual   : std_logic_vector(20 downto 0) := (others => '0');
-    signal t_ms     : unsigned(16 downto 0) := (others => '0');
-    signal inicio   : unsigned(16 downto 0) := (others => '0');
-    signal dur_ev   : unsigned(15 downto 0) := (others => '0');
-    signal s_salida : std_logic_vector(20 downto 0) := (others => '0');
+    signal estado_actual   : t_estado := ESPERA;
+    signal num_eventos     : natural range 0 to N_MAX := 0;       -- eventos guardados
+    signal indice_evento   : natural range 0 to N_MAX - 1 := 0;   -- evento que suena
+    signal notas_actuales  : std_logic_vector(20 downto 0) := (others => '0');   -- conjunto que se graba
+    signal tiempo_ms       : unsigned(16 downto 0) := (others => '0');
+    signal inicio_evento   : unsigned(16 downto 0) := (others => '0');
+    signal duracion_evento : unsigned(15 downto 0) := (others => '0');
+    signal salida_reg      : std_logic_vector(20 downto 0) := (others => '0');
 
-    signal ahora : unsigned(16 downto 0);   -- ms, contando el tick de este ciclo
-    signal trans : unsigned(16 downto 0);   -- ms transcurridos del evento
+    signal ahora_ms        : unsigned(16 downto 0);   -- ms, contando el tick de este ciclo
+    signal transcurrido_ms : unsigned(16 downto 0);   -- ms transcurridos del evento
 
-    signal we   : std_logic := '0';
-    signal dir  : std_logic_vector(7 downto 0) := (others => '0');
-    signal din  : std_logic_vector(36 downto 0) := (others => '0');
-    signal dout : std_logic_vector(36 downto 0);
+    -- puerto de la memoria de eventos
+    signal escribir      : std_logic := '0';
+    signal direccion     : std_logic_vector(7 downto 0) := (others => '0');
+    signal dato_escribir : std_logic_vector(36 downto 0) := (others => '0');
+    signal dato_leido    : std_logic_vector(36 downto 0);
 begin
 
     u_mem : entity work.memoria_eventos
@@ -86,103 +87,116 @@ begin
         )
         port map (
             clk  => clk,
-            we   => we,
-            dir  => dir,
-            din  => din,
-            dout => dout
+            we   => escribir,
+            dir  => direccion,
+            din  => dato_escribir,
+            dout => dato_leido
         );
 
-    ahora <= t_ms + 1 when tick_1ms = '1' else t_ms;
-    trans <= ahora - inicio;
+    -- El tick de este ciclo ya cuenta, asi la decision de la FSM usa
+    -- el tiempo al dia sin esperar un ciclo
+    ahora_ms        <= tiempo_ms + 1 when tick_1ms = '1' else tiempo_ms;
+    transcurrido_ms <= ahora_ms - inicio_evento;
 
-    process (clk)
-        variable cerrar : boolean;                 -- guardar el evento en curso
-        variable d      : unsigned(15 downto 0);
+    controlar_secuencia : process (clk)
+        variable guardar_evento : boolean;                -- escribir el evento que termina
+        variable duracion       : unsigned(15 downto 0);  -- duracion que se guarda con el
     begin
         if rising_edge(clk) then
-            we <= '0';
-            t_ms <= ahora;
+            escribir  <= '0';
+            tiempo_ms <= ahora_ms;
 
             if rst = '1' then
-                est      <= ESPERA;
-                n_ev     <= 0;
-                p        <= 0;
-                actual   <= (others => '0');
-                inicio   <= (others => '0');
-                dur_ev   <= (others => '0');
-                s_salida <= (others => '0');
+                estado_actual   <= ESPERA;
+                num_eventos     <= 0;
+                indice_evento   <= 0;
+                notas_actuales  <= (others => '0');
+                inicio_evento   <= (others => '0');
+                duracion_evento <= (others => '0');
+                salida_reg      <= (others => '0');
             else
-                case est is
+                case estado_actual is
                     when ESPERA =>
-                        s_salida <= (others => '0');
+                        salida_reg <= (others => '0');
                         if cmd_grabar = '1' then
-                            n_ev   <= 0;
-                            actual <= conjunto;
-                            inicio <= ahora;
-                            est    <= GRABANDO;
-                        elsif cmd_reproducir = '1' and n_ev > 0 then
-                            p      <= 0;
-                            dir    <= (others => '0');
-                            inicio <= ahora;
-                            est    <= LEER;
+                            num_eventos    <= 0;
+                            notas_actuales <= conjunto;
+                            inicio_evento  <= ahora_ms;
+                            estado_actual  <= GRABANDO;
+                        elsif cmd_reproducir = '1' and num_eventos > 0 then
+                            indice_evento <= 0;
+                            direccion     <= (others => '0');
+                            inicio_evento <= ahora_ms;
+                            estado_actual <= LEER;
                         end if;
 
                     when GRABANDO =>
-                        cerrar := false;
-                        d      := trans(15 downto 0);
+                        -- El evento en curso termina por una de tres
+                        -- razones: la orden de parar, un cambio en las
+                        -- notas o que llegue a la duracion maxima
+                        guardar_evento := false;
+                        duracion       := transcurrido_ms(15 downto 0);
                         if cmd_parar = '1' then
-                            cerrar := trans > 0;
-                            est    <= ESPERA;
-                        elsif conjunto /= actual then
-                            cerrar := trans > 0;
-                            actual <= conjunto;
-                            inicio <= ahora;
-                        elsif trans >= DUR_MAX then
-                            cerrar := true;              -- evento muy largo: se parte
-                            d      := to_unsigned(DUR_MAX, 16);
-                            inicio <= inicio + DUR_MAX;
+                            guardar_evento := transcurrido_ms > 0;
+                            estado_actual  <= ESPERA;
+                        elsif conjunto /= notas_actuales then
+                            guardar_evento := transcurrido_ms > 0;
+                            notas_actuales <= conjunto;
+                            inicio_evento  <= ahora_ms;
+                        elsif transcurrido_ms >= DUR_MAX then
+                            -- evento muy largo: se guarda un tramo y sigue
+                            guardar_evento := true;
+                            duracion       := to_unsigned(DUR_MAX, 16);
+                            inicio_evento  <= inicio_evento + DUR_MAX;
                         end if;
-                        if cerrar then
-                            we   <= '1';
-                            dir  <= std_logic_vector(to_unsigned(n_ev mod N_MAX, 8));
-                            din  <= actual & std_logic_vector(d);
-                            n_ev <= n_ev + 1;
-                            if n_ev = N_MAX - 1 then
-                                est <= ESPERA;           -- memoria llena
+                        -- Escribe notas y duracion en la siguiente
+                        -- direccion libre; al llenar la memoria termina
+                        if guardar_evento then
+                            escribir      <= '1';
+                            direccion     <= std_logic_vector(to_unsigned(num_eventos mod N_MAX, 8));
+                            dato_escribir <= notas_actuales & std_logic_vector(duracion);
+                            num_eventos   <= num_eventos + 1;
+                            if num_eventos = N_MAX - 1 then
+                                estado_actual <= ESPERA;   -- memoria llena
                             end if;
                         end if;
 
+                    -- Reproduccion: LEER espera el ciclo de lectura de la
+                    -- RAM, CARGAR pone el evento en la salida y TOCAR
+                    -- lo sostiene hasta cumplir su duracion
                     when LEER =>
                         if cmd_parar = '1' then
-                            s_salida <= (others => '0');
-                            est      <= ESPERA;
+                            salida_reg    <= (others => '0');
+                            estado_actual <= ESPERA;
                         else
-                            est <= CARGAR;
+                            estado_actual <= CARGAR;
                         end if;
 
                     when CARGAR =>
                         if cmd_parar = '1' then
-                            s_salida <= (others => '0');
-                            est      <= ESPERA;
+                            salida_reg    <= (others => '0');
+                            estado_actual <= ESPERA;
                         else
-                            s_salida <= dout(36 downto 16);
-                            dur_ev   <= unsigned(dout(15 downto 0));
-                            est      <= TOCAR;
+                            salida_reg      <= dato_leido(36 downto 16);
+                            duracion_evento <= unsigned(dato_leido(15 downto 0));
+                            estado_actual   <= TOCAR;
                         end if;
 
                     when TOCAR =>
                         if cmd_parar = '1' then
-                            s_salida <= (others => '0');
-                            est      <= ESPERA;
-                        elsif trans >= dur_ev then
-                            if p = n_ev - 1 then
-                                s_salida <= (others => '0');
-                                est      <= ESPERA;      -- fin de la secuencia
+                            salida_reg    <= (others => '0');
+                            estado_actual <= ESPERA;
+                        elsif transcurrido_ms >= duracion_evento then
+                            if indice_evento = num_eventos - 1 then
+                                salida_reg    <= (others => '0');
+                                estado_actual <= ESPERA;   -- fin de la secuencia
                             else
-                                p      <= p + 1;
-                                dir    <= std_logic_vector(to_unsigned(p + 1, 8));
-                                inicio <= inicio + dur_ev;
-                                est    <= LEER;
+                                -- el siguiente evento empieza justo donde
+                                -- termina este, sin perder milisegundos
+                                indice_evento <= indice_evento + 1;
+                                direccion     <= std_logic_vector(to_unsigned(indice_evento + 1, 8));
+                                inicio_evento <= inicio_evento + duracion_evento;
+                                estado_actual <= LEER;
                             end if;
                         end if;
                 end case;
@@ -190,17 +204,17 @@ begin
         end if;
     end process;
 
-    salida <= s_salida;
+    salida <= salida_reg;
 
-    with est select
+    with estado_actual select
         estado <= S_ESPERA    when ESPERA,
                   S_GRABANDO  when GRABANDO,
                   S_REPRODUCE when others;
 
-    eventos  <= std_logic_vector(to_unsigned(n_ev, 9));
-    posicion <= std_logic_vector(to_unsigned(p + 1, 9))
-                    when est = LEER or est = CARGAR or est = TOCAR
-                    else std_logic_vector(to_unsigned(n_ev, 9));
-    llena    <= '1' when n_ev = N_MAX else '0';
+    eventos  <= std_logic_vector(to_unsigned(num_eventos, 9));
+    posicion <= std_logic_vector(to_unsigned(indice_evento + 1, 9))
+                    when estado_actual = LEER or estado_actual = CARGAR or estado_actual = TOCAR
+                    else std_logic_vector(to_unsigned(num_eventos, 9));
+    llena    <= '1' when num_eventos = N_MAX else '0';
 
 end architecture rtl;

@@ -35,53 +35,58 @@ entity teclado_scan is
 end entity teclado_scan;
 
 architecture rtl of teclado_scan is
-    type t_cnt is array (0 to 31) of natural range 0 to N_DEB - 1;
-    signal fila    : natural range 0 to 3 := 0;
-    signal estable : std_logic_vector(31 downto 0) := (others => '0');
-    signal cuenta  : t_cnt := (others => 0);
+    type t_contadores is array (0 to 31) of natural range 0 to N_DEB - 1;
+    signal fila_activa     : natural range 0 to 3 := 0;
+    signal estable         : std_logic_vector(31 downto 0) := (others => '0');   -- estado ya filtrado
+    signal contador_rebote : t_contadores := (others => 0);   -- lecturas seguidas distintas a estable
 begin
 
-    process (clk)
-        variable crudo : std_logic;
-        variable k     : natural range 0 to 31;
+    -- Cada ms lee las columnas de la fila activa, filtra cada tecla y
+    -- pasa a la siguiente fila
+    barrer_teclados : process (clk)
+        variable lectura      : std_logic;
+        variable indice_tecla : natural range 0 to 31;
     begin
         if rising_edge(clk) then
             if rst = '1' then
-                fila    <= 0;
-                estable <= (others => '0');
-                cuenta  <= (others => 0);
+                fila_activa     <= 0;
+                estable         <= (others => '0');
+                contador_rebote <= (others => 0);
             elsif tick_1ms = '1' then
-                -- lectura de la fila activa en los dos teclados
-                for t in 0 to 1 loop
-                    for c in 0 to 3 loop
-                        k := 16 * t + 4 * fila + c;
-                        if t = 0 then
-                            crudo := not col1(c);
+                -- 1) Lee la fila activa en los dos teclados. Una tecla
+                --    cambia de estado solo si N_DEB lecturas seguidas
+                --    son distintas a su estado; una lectura igual
+                --    reinicia su contador
+                for teclado in 0 to 1 loop
+                    for columna in 0 to 3 loop
+                        indice_tecla := 16 * teclado + 4 * fila_activa + columna;
+                        if teclado = 0 then
+                            lectura := not col1(columna);
                         else
-                            crudo := not col2(c);
+                            lectura := not col2(columna);
                         end if;
-                        if crudo = estable(k) then
-                            cuenta(k) <= 0;
-                        elsif cuenta(k) = N_DEB - 1 then
-                            cuenta(k)  <= 0;
-                            estable(k) <= crudo;
+                        if lectura = estable(indice_tecla) then
+                            contador_rebote(indice_tecla) <= 0;
+                        elsif contador_rebote(indice_tecla) = N_DEB - 1 then
+                            contador_rebote(indice_tecla) <= 0;
+                            estable(indice_tecla)         <= lectura;
                         else
-                            cuenta(k) <= cuenta(k) + 1;
+                            contador_rebote(indice_tecla) <= contador_rebote(indice_tecla) + 1;
                         end if;
                     end loop;
                 end loop;
-                -- siguiente fila
-                if fila = 3 then
-                    fila <= 0;
+                -- 2) Siguiente fila
+                if fila_activa = 3 then
+                    fila_activa <= 0;
                 else
-                    fila <= fila + 1;
+                    fila_activa <= fila_activa + 1;
                 end if;
             end if;
         end if;
     end process;
 
-    salidas : for r in 0 to 3 generate
-        filas(r) <= '0' when fila = r else '1';
+    salidas : for indice_fila in 0 to 3 generate
+        filas(indice_fila) <= '0' when fila_activa = indice_fila else '1';
     end generate;
 
     teclas <= estable;
