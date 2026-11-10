@@ -1,11 +1,8 @@
+# Quartus: archivos que genera la compilacion
 quartus/db/
 quartus/incremental_db/
-quartus/qdb/
 quartus/output_files/
 quartus/greybox_tmp/
-quartus/tmp-clearbox/
-quartus/*.qpf
-quartus/*.qsf
 quartus/*.qws
 quartus/*.rpt
 quartus/*.summary
@@ -17,18 +14,19 @@ quartus/*.sld
 quartus/*.qdf
 *.bak
 
-# Simulacion
+# GHDL
 sim/work/
-sim/*.wlf
-sim/transcript
-sim/*.vcd
-sim/*.ghw
 *.cf
+*.vcd
+*.ghw
 
-# Sistema operativo
-.DS_Store
-Thumbs.db
-
-quartus/mod/
-quartus/estimacion/
-
+# LaTeX
+*.aux
+*.log
+!logs/programacion_tarjeta.log
+*.fls
+*.fdb_latexmk
+*.out
+*.toc
+*.synctex.gz
+integrantes.tex

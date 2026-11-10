@@ -1,24 +1,26 @@
 -- ============================================================
 -- adsr.vhd
--- Envolvente ADSR de una voz. Acumulador de 24 bits; el nivel
--- de salida son sus 8 bits altos (0 a 255). Avanza una vez por
--- muestra (tick_fs) con los pasos de synth_pkg, usando un solo
--- sumador/restador y un comparador contra la meta de la etapa:
+-- Envolvente ADSR de una voz. El nivel vive en un acumulador de
+-- 24 bits y la salida son sus 8 bits altos (0 a 255). En cada
+-- muestra (tick_fs) el acumulador avanza un paso de synth_pkg
+-- hacia la meta de la etapa en curso:
 --
---   REPOSO  nivel 0; con gate = '1' pasa a ATAQUE.
---   ATAQUE  sube con paso_attack hasta el maximo -> DECAIMIENTO.
---   DECAIMIENTO baja con paso_decay hasta el nivel de sustain.
---   SOSTENIDO   se queda en el sustain mientras gate = '1'; si el
---               sustain cambia en operacion, va hacia el nuevo
---               nivel con el paso de decay (sin saltos).
---   LIBERACION  baja con paso_release hasta 0 -> REPOSO.
+--   REPOSO      nivel 0; con gate = '1' pasa a ATAQUE.
+--   ATAQUE      sube con el paso de attack hasta el maximo y pasa
+--               a DECAIMIENTO.
+--   DECAIMIENTO baja con el paso de decay hasta el nivel de
+--               sustain y pasa a SOSTENIDO.
+--   SOSTENIDO   se queda en el sustain mientras gate = '1'. Si el
+--               sustain cambia en operacion, se mueve al nivel
+--               nuevo con el paso de decay, sin saltos.
+--   LIBERACION  baja con el paso de release hasta 0 y vuelve a
+--               REPOSO.
 --
--- Al soltar la nota (gate = '0') en cualquier etapa pasa a
--- LIBERACION desde el nivel en que este; si la nota vuelve
--- (gate = '1') durante la liberacion, ataca desde ese nivel, sin
--- caer a 0 (no hay chasquido). Attack, decay y release son
--- tiempos (de toda la escala); sustain es un nivel.
--- activa = '1' mientras no este en REPOSO.
+-- Soltar la nota (gate = '0') lleva a LIBERACION desde el nivel
+-- en que este. Si la nota vuelve durante la liberacion, el ataque
+-- arranca desde ese nivel y no desde 0, asi no hay chasquido.
+-- Attack, decay y release son tiempos para recorrer toda la
+-- escala; sustain es un nivel. activa = '1' fuera de REPOSO.
 -- ============================================================
 library ieee;
 use ieee.std_logic_1164.all;
@@ -45,97 +47,105 @@ architecture rtl of adsr is
     type t_etapa is (REPOSO, ATAQUE, DECAIMIENTO, SOSTENIDO, LIBERACION);
     constant MAXIMO : unsigned(23 downto 0) := (others => '1');
 
-    -- nivel de sustain en 24 bits (255 es el maximo exacto)
-    function sustain_24 (sel : std_logic_vector(1 downto 0)) return unsigned is
+    -- Lleva el nivel de sustain (0 a 255) a la escala de 24 bits del
+    -- acumulador. 255 se trata aparte para que sea el maximo exacto.
+    function convertir_sustain_24 (seleccion : std_logic_vector(1 downto 0)) return unsigned is
     begin
-        if nivel_sustain(sel) = 255 then
+        if obtener_nivel_sustain(seleccion) = 255 then
             return MAXIMO;
         else
-            return to_unsigned(nivel_sustain(sel) * 65536, 24);
+            return to_unsigned(obtener_nivel_sustain(seleccion) * 65536, 24);
         end if;
     end function;
 
-    signal est : t_etapa := REPOSO;
-    signal acc : unsigned(23 downto 0) := (others => '0');
+    signal etapa_actual : t_etapa := REPOSO;
+    signal acumulador   : unsigned(23 downto 0) := (others => '0');
 
-    -- Un solo sumador/restador por voz: en cada muestra la etapa
-    -- elige el paso, el sentido y la meta; s = acc +/- paso (con el
-    -- bit 24 de acarreo o prestamo) y "llega" dice si s alcanzo o
-    -- paso la meta. Equivale a las comparaciones de cada etapa:
-    --   ATAQUE      acc + pa >= maximo
-    --   DECAIMIENTO acc - pd <= sustain
-    --   SOSTENIDO   hacia el sustain con pd, de arriba o de abajo
-    --   LIBERACION  acc - pr <= 0
-    signal paso     : unsigned(23 downto 0);
-    signal objetivo : unsigned(23 downto 0);
-    signal meta     : unsigned(23 downto 0);
-    signal sube     : std_logic;
-    signal s        : unsigned(24 downto 0);
-    signal menor    : std_logic;   -- s(23..0) < meta
-    signal igual    : std_logic;   -- s(23..0) = meta
-    signal llega    : std_logic;
+    -- La voz usa un solo sumador/restador. La etapa elige el paso,
+    -- el sentido (subiendo) y la meta; suma = acumulador +/- paso,
+    -- con el bit 24 como acarreo o prestamo, y llega_meta dice si
+    -- la suma alcanzo o paso la meta. Cada etapa compara asi:
+    --   ATAQUE      acumulador + paso >= maximo
+    --   DECAIMIENTO acumulador - paso <= sustain
+    --   SOSTENIDO   hacia el sustain, de arriba o de abajo
+    --   LIBERACION  acumulador - paso <= 0
+    signal paso       : unsigned(23 downto 0);
+    signal objetivo   : unsigned(23 downto 0);   -- sustain en 24 bits
+    signal meta       : unsigned(23 downto 0);
+    signal subiendo   : std_logic;
+    signal suma       : unsigned(24 downto 0);
+    signal es_menor   : std_logic;               -- suma(23..0) < meta
+    signal es_igual   : std_logic;               -- suma(23..0) = meta
+    signal llega_meta : std_logic;
 begin
 
-    objetivo <= sustain_24(sus);
+    objetivo <= convertir_sustain_24(sus);
 
-    with est select
-        paso <= to_unsigned(paso_attack(atk), 24)  when ATAQUE,
-                to_unsigned(paso_release(rel), 24) when LIBERACION,
-                to_unsigned(paso_decay(dec), 24)   when others;
+    -- 1) Paso y meta de la etapa en curso
+    with etapa_actual select
+        paso <= to_unsigned(obtener_paso_attack(atk), 24)  when ATAQUE,
+                to_unsigned(obtener_paso_release(rel), 24) when LIBERACION,
+                to_unsigned(obtener_paso_decay(dec), 24)   when others;
 
-    with est select
+    with etapa_actual select
         meta <= MAXIMO          when ATAQUE,
                 (others => '0') when LIBERACION,
                 objetivo        when others;
 
-    sube <= '1' when est = ATAQUE or (est = SOSTENIDO and acc < objetivo) else '0';
+    -- 2) Sentido: sube en el ataque y en el sostenido si el sustain
+    --    nuevo quedo arriba del nivel actual; en lo demas baja
+    subiendo <= '1' when etapa_actual = ATAQUE or
+                         (etapa_actual = SOSTENIDO and acumulador < objetivo)
+                else '0';
 
-    s <= ('0' & acc) + ('0' & paso) when sube = '1' else
-         ('0' & acc) - ('0' & paso);
+    suma <= ('0' & acumulador) + ('0' & paso) when subiendo = '1' else
+            ('0' & acumulador) - ('0' & paso);
 
-    menor <= '1' when s(23 downto 0) < meta else '0';
-    igual <= '1' when s(23 downto 0) = meta else '0';
+    -- 3) Llegada: subiendo, si hubo desborde o suma >= meta;
+    --    bajando, si hubo prestamo (suma < 0) o suma <= meta
+    es_menor <= '1' when suma(23 downto 0) < meta else '0';
+    es_igual <= '1' when suma(23 downto 0) = meta else '0';
 
-    -- subiendo: llega si se desborda o s >= meta;
-    -- bajando: llega si hay prestamo (s < 0) o s <= meta
-    llega <= (s(24) or not menor) when sube = '1' else
-             (s(24) or menor or igual);
+    llega_meta <= (suma(24) or not es_menor) when subiendo = '1' else
+                  (suma(24) or es_menor or es_igual);
 
-    process (clk)
+    -- 4) Una vez por muestra: cambia de etapa o avanza el nivel
+    avanzar_envolvente : process (clk)
     begin
         if rising_edge(clk) then
             if rst = '1' then
-                est <= REPOSO;
-                acc <= (others => '0');
+                etapa_actual <= REPOSO;
+                acumulador   <= (others => '0');
             elsif tick_fs = '1' then
-                if est = REPOSO then
-                    acc <= (others => '0');
+                if etapa_actual = REPOSO then
+                    acumulador <= (others => '0');
                     if gate = '1' then
-                        est <= ATAQUE;
+                        etapa_actual <= ATAQUE;
                     end if;
-                elsif gate = '0' and est /= LIBERACION then
-                    est <= LIBERACION;      -- soltar: libera desde donde este
-                elsif gate = '1' and est = LIBERACION then
-                    est <= ATAQUE;          -- volver a tocar: ataca desde ese nivel
-                elsif llega = '1' then
-                    acc <= meta;
-                    case est is
-                        when ATAQUE      => est <= DECAIMIENTO;
-                        when DECAIMIENTO => est <= SOSTENIDO;
-                        when LIBERACION  => est <= REPOSO;
-                        when others      => null;    -- SOSTENIDO se queda
+                elsif gate = '0' and etapa_actual /= LIBERACION then
+                    etapa_actual <= LIBERACION;   -- se solto: libera desde el nivel actual
+                elsif gate = '1' and etapa_actual = LIBERACION then
+                    etapa_actual <= ATAQUE;       -- se volvio a tocar: ataca desde ahi
+                elsif llega_meta = '1' then
+                    -- se queda justo en la meta y pasa a la etapa siguiente
+                    acumulador <= meta;
+                    case etapa_actual is
+                        when ATAQUE      => etapa_actual <= DECAIMIENTO;
+                        when DECAIMIENTO => etapa_actual <= SOSTENIDO;
+                        when LIBERACION  => etapa_actual <= REPOSO;
+                        when others      => null;    -- SOSTENIDO no cambia
                     end case;
                 else
-                    acc <= s(23 downto 0);
+                    acumulador <= suma(23 downto 0);
                 end if;
             end if;
         end if;
     end process;
 
-    nivel  <= std_logic_vector(acc(23 downto 16));
-    activa <= '0' when est = REPOSO else '1';
+    nivel  <= std_logic_vector(acumulador(23 downto 16));
+    activa <= '0' when etapa_actual = REPOSO else '1';
 
-    with est select
+    with etapa_actual select
         etapa <= "000" when REPOSO,
                  "001" when ATAQUE,
                  "010" when DECAIMIENTO,

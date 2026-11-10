@@ -23,33 +23,37 @@ entity reset_encendido is
 end entity reset_encendido;
 
 architecture rtl of reset_encendido is
-    signal ent    : std_logic_vector(1 downto 0);
-    signal ent_s  : std_logic_vector(1 downto 0);
-    signal cuenta : unsigned(3 downto 0) := (others => '0');
-    signal r      : std_logic := '1';
+    signal entradas      : std_logic_vector(1 downto 0);
+    signal entradas_sinc : std_logic_vector(1 downto 0);
+    signal contador      : unsigned(3 downto 0) := (others => '0');
+    signal reset_reg     : std_logic := '1';
 begin
 
-    ent <= boton_n & listo;
+    -- Las dos condiciones para salir del reset, sincronizadas.
+    -- INIT = '0' hace que el sistema arranque en reset.
+    entradas <= boton_n & listo;
 
     u_sync : entity work.sync_2ff
         generic map (WIDTH => 2, INIT => '0')
-        port map (clk => clk, d => ent, q => ent_s);
+        port map (clk => clk, d => entradas, q => entradas_sinc);
 
-    process (clk)
+    -- Mientras falte alguna condicion el contador se queda en 0 y rst
+    -- en '1'. Cuando las dos se cumplen, rst baja tras 16 ciclos.
+    generar_reset : process (clk)
     begin
         if rising_edge(clk) then
-            if ent_s /= "11" then
-                cuenta <= (others => '0');
-                r      <= '1';
-            elsif cuenta /= 15 then
-                cuenta <= cuenta + 1;
-                r      <= '1';
+            if entradas_sinc /= "11" then
+                contador  <= (others => '0');
+                reset_reg <= '1';
+            elsif contador /= 15 then
+                contador  <= contador + 1;
+                reset_reg <= '1';
             else
-                r <= '0';
+                reset_reg <= '0';
             end if;
         end if;
     end process;
 
-    rst <= r;
+    rst <= reset_reg;
 
 end architecture rtl;

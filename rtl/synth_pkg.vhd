@@ -22,16 +22,16 @@ package synth_pkg is
     constant CLK_HZ_SIS : natural := 25_000_000;   -- reloj del sistema
     constant FS_DIV     : natural := 512;          -- ciclos de reloj por muestra
 
-    -- Modos de operacion (el boton MODO los recorre en este orden)
+    -- Modos de operacion (la tecla MODO los recorre en este orden)
     constant M_INT  : std_logic_vector(1 downto 0) := "00";   -- interpretacion
     constant M_GRA  : std_logic_vector(1 downto 0) := "01";   -- grabacion
     constant M_REP  : std_logic_vector(1 downto 0) := "10";   -- reproduccion
     constant M_CONF : std_logic_vector(1 downto 0) := "11";   -- configuracion
 
     -- Estado del secuenciador
-    constant S_ESPERA      : std_logic_vector(1 downto 0) := "00";
-    constant S_GRABANDO    : std_logic_vector(1 downto 0) := "01";
-    constant S_REPRODUCE   : std_logic_vector(1 downto 0) := "10";
+    constant S_ESPERA    : std_logic_vector(1 downto 0) := "00";
+    constant S_GRABANDO  : std_logic_vector(1 downto 0) := "01";
+    constant S_REPRODUCE : std_logic_vector(1 downto 0) := "10";
 
     -- Formas de onda
     constant W_CUADRADA   : std_logic_vector(1 downto 0) := "00";
@@ -53,34 +53,34 @@ package synth_pkg is
     constant P_RELEASE : natural := 4;
     constant P_VOLUMEN : natural := 5;
     constant P_TEMPO   : natural := 6;
-    constant P_EFECTO  : natural := 7;
+    constant N_PARAM   : natural := 7;   -- el efecto tiene su tecla directa
 
     -- Octava base del teclado 1 (el teclado 2 suena una octava arriba)
     constant OCT_MIN : natural := 2;
     constant OCT_MAX : natural := 6;
 
-    -- Incremento de fase de la nota n (0 = sin nota)
-    function inc_nota (n : natural range 0 to 127) return natural;
+    -- Incremento de fase de una nota (0 = sin nota)
+    function calcular_inc_nota (nota : natural range 0 to 127) return natural;
 
     -- Tabla de incrementos de las 128 notas, para guardarla como ROM:
-    --   constant TABLA : t_tabla_inc := tabla_inc;
+    --   constant TABLA_INC : t_tabla_inc := generar_tabla_inc;
     type t_tabla_inc is array (0 to 127) of natural range 0 to 2 ** 24 - 1;
-    function tabla_inc return t_tabla_inc;
+    function generar_tabla_inc return t_tabla_inc;
 
     -- Seno de 256 puntos, de -127 a 127
-    function seno (i : natural range 0 to 255) return integer;
+    function leer_seno (indice : natural range 0 to 255) return integer;
 
     -- Envolvente ADSR: acumulador de 24 bits (nivel = 8 bits altos).
     -- Paso por muestra para recorrer la escala completa en T ms:
     --   paso = 2**24 / (T * Fs / 1000) = 343 597 / T
-    function paso_attack  (sel : std_logic_vector(1 downto 0)) return natural;  -- 2, 50, 200, 800 ms
-    function paso_decay   (sel : std_logic_vector(1 downto 0)) return natural;  -- 50, 200, 600, 1500 ms
-    function paso_release (sel : std_logic_vector(1 downto 0)) return natural;  -- 20, 150, 500, 1500 ms
-    function nivel_sustain(sel : std_logic_vector(1 downto 0)) return natural;  -- 25, 50, 75, 100 %
+    function obtener_paso_attack  (seleccion : std_logic_vector(1 downto 0)) return natural;  -- 2, 50, 200, 800 ms
+    function obtener_paso_decay   (seleccion : std_logic_vector(1 downto 0)) return natural;  -- 50, 200, 600, 1500 ms
+    function obtener_paso_release (seleccion : std_logic_vector(1 downto 0)) return natural;  -- 20, 150, 500, 1500 ms
+    function obtener_nivel_sustain (seleccion : std_logic_vector(1 downto 0)) return natural;  -- 25, 50, 75, 100 %
 
     -- Metronomo: 60, 90, 120 y 150 BPM
-    function periodo_beat_ms (sel : std_logic_vector(1 downto 0)) return natural;
-    function bpm (sel : std_logic_vector(1 downto 0)) return natural;
+    function obtener_periodo_beat_ms (seleccion : std_logic_vector(1 downto 0)) return natural;
+    function obtener_bpm (seleccion : std_logic_vector(1 downto 0)) return natural;
 
 end package synth_pkg;
 
@@ -93,32 +93,34 @@ package body synth_pkg is
         719151, 761914, 807220, 855219, 906073, 959951,
         1017033, 1077509, 1141581, 1209463, 1281381, 1357576);
 
-    -- inc = INC_OCT7(semitono) / 2**(7 - octava); se divide entre 2
-    -- una vez por cada octava por debajo de la 7
-    function inc_nota (n : natural range 0 to 127) return natural is
-        variable oct : natural range 0 to 10;
-        variable v   : natural;
+    -- incremento = INC_OCT7(semitono) / 2**(7 - octava). El lazo tiene
+    -- limites fijos (sintetizable) y divide entre 2 una vez por cada
+    -- octava que la nota esta por debajo de la 7
+    function calcular_inc_nota (nota : natural range 0 to 127) return natural is
+        variable octava     : natural range 0 to 10;
+        variable incremento : natural;
     begin
-        if n = 0 or n > 95 then
+        if nota = 0 or nota > 95 then
             return 0;
         end if;
-        oct := n / 12;
-        v   := INC_OCT7(n mod 12);
-        for k in 1 to 7 loop
-            if oct + k <= 7 then
-                v := v / 2;
+        octava     := nota / 12;
+        incremento := INC_OCT7(nota mod 12);
+        for octavas_abajo in 1 to 7 loop
+            if octava + octavas_abajo <= 7 then
+                incremento := incremento / 2;
             end if;
         end loop;
-        return v;
+        return incremento;
     end function;
 
-    function tabla_inc return t_tabla_inc is
-        variable t : t_tabla_inc;
+    -- Calcula el incremento de las 128 notas para guardarlo en una ROM
+    function generar_tabla_inc return t_tabla_inc is
+        variable tabla : t_tabla_inc;
     begin
-        for n in 0 to 127 loop
-            t(n) := inc_nota(n);
+        for nota in 0 to 127 loop
+            tabla(nota) := calcular_inc_nota(nota);
         end loop;
-        return t;
+        return tabla;
     end function;
 
     type t_seno is array (0 to 255) of integer range -127 to 127;
@@ -140,14 +142,14 @@ package body synth_pkg is
         -90, -88, -85, -83, -81, -78, -76, -73, -71, -68, -65, -63, -60, -57, -54, -51,
         -49, -46, -43, -40, -37, -34, -31, -28, -25, -22, -19, -16, -12, -9, -6, -3);
 
-    function seno (i : natural range 0 to 255) return integer is
+    function leer_seno (indice : natural range 0 to 255) return integer is
     begin
-        return TABLA_SENO(i);
+        return TABLA_SENO(indice);
     end function;
 
-    function paso_attack (sel : std_logic_vector(1 downto 0)) return natural is
+    function obtener_paso_attack (seleccion : std_logic_vector(1 downto 0)) return natural is
     begin
-        case sel is
+        case seleccion is
             when "00"   => return 343597 / 2;
             when "01"   => return 343597 / 50;
             when "10"   => return 343597 / 200;
@@ -155,9 +157,9 @@ package body synth_pkg is
         end case;
     end function;
 
-    function paso_decay (sel : std_logic_vector(1 downto 0)) return natural is
+    function obtener_paso_decay (seleccion : std_logic_vector(1 downto 0)) return natural is
     begin
-        case sel is
+        case seleccion is
             when "00"   => return 343597 / 50;
             when "01"   => return 343597 / 200;
             when "10"   => return 343597 / 600;
@@ -165,9 +167,9 @@ package body synth_pkg is
         end case;
     end function;
 
-    function paso_release (sel : std_logic_vector(1 downto 0)) return natural is
+    function obtener_paso_release (seleccion : std_logic_vector(1 downto 0)) return natural is
     begin
-        case sel is
+        case seleccion is
             when "00"   => return 343597 / 20;
             when "01"   => return 343597 / 150;
             when "10"   => return 343597 / 500;
@@ -175,9 +177,9 @@ package body synth_pkg is
         end case;
     end function;
 
-    function nivel_sustain (sel : std_logic_vector(1 downto 0)) return natural is
+    function obtener_nivel_sustain (seleccion : std_logic_vector(1 downto 0)) return natural is
     begin
-        case sel is
+        case seleccion is
             when "00"   => return 64;
             when "01"   => return 128;
             when "10"   => return 192;
@@ -185,9 +187,9 @@ package body synth_pkg is
         end case;
     end function;
 
-    function periodo_beat_ms (sel : std_logic_vector(1 downto 0)) return natural is
+    function obtener_periodo_beat_ms (seleccion : std_logic_vector(1 downto 0)) return natural is
     begin
-        case sel is
+        case seleccion is
             when "00"   => return 1000;   -- 60 BPM
             when "01"   => return 667;    -- 90 BPM
             when "10"   => return 500;    -- 120 BPM
@@ -195,9 +197,9 @@ package body synth_pkg is
         end case;
     end function;
 
-    function bpm (sel : std_logic_vector(1 downto 0)) return natural is
+    function obtener_bpm (seleccion : std_logic_vector(1 downto 0)) return natural is
     begin
-        case sel is
+        case seleccion is
             when "00"   => return 60;
             when "01"   => return 90;
             when "10"   => return 120;

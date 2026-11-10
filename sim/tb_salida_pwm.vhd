@@ -42,22 +42,22 @@ begin
         );
 
     estimulo : process
-        variable periodos : natural := 0;
-        variable cur      : integer;
+        variable periodos     : natural := 0;
+        variable ancho_actual : integer;
 
         -- Revisa una ventana de 256 ciclos (muestreando en flancos de
         -- bajada); en la posicion pos_cambio pone la muestra nueva
         procedure ventana (ancho : integer; pos_cambio : integer; nueva : integer) is
-            variable esp : std_logic;
+            variable esperado : std_logic;
         begin
             for pos in 0 to 255 loop
                 wait until falling_edge(clk);
                 if pos < ancho then
-                    esp := '1';
+                    esperado := '1';
                 else
-                    esp := '0';
+                    esperado := '0';
                 end if;
-                assert pwm = esp
+                assert pwm = esperado
                     report "periodo " & integer'image(periodos) & " (ancho " &
                            integer'image(ancho) & "): pwm incorrecto en la posicion " &
                            integer'image(pos) severity error;
@@ -76,23 +76,23 @@ begin
         assert pwm = '1' report "el PWM no arranco despues del reset" severity error;
 
         -- 1) y 2): duty 128 del reset, luego las 256 muestras en orden
-        cur := 128;
-        for d in 0 to 255 loop
-            ventana(cur, 100, d - 128);   -- el cambio a la mitad no afecta este periodo
-            cur := d;
+        ancho_actual := 128;
+        for duty in 0 to 255 loop
+            ventana(ancho_actual, 100, duty - 128);   -- el cambio a la mitad no afecta este periodo
+            ancho_actual := duty;
         end loop;
         -- unos valores al azar en medio
-        ventana(cur, 17, 37);     cur := 37 + 128;
-        ventana(cur, 200, -77);   cur := -77 + 128;
-        ventana(cur, 0, 5);       cur := 5 + 128;
+        ventana(ancho_actual, 17, 37);     ancho_actual := 37 + 128;
+        ventana(ancho_actual, 200, -77);   ancho_actual := -77 + 128;
+        ventana(ancho_actual, 0, 5);       ancho_actual := 5 + 128;
 
         -- 3) limites del cambio de duty
-        ventana(cur, 254, 60);    -- en 254 todavia entra
-        cur := 60 + 128;
-        ventana(cur, 255, -60);   -- en 255 ya no entra en el siguiente
-        ventana(cur, -1, 0);      -- sigue el anterior
-        cur := -60 + 128;
-        ventana(cur, -1, 0);      -- ahora si el nuevo
+        ventana(ancho_actual, 254, 60);    -- en 254 todavia entra
+        ancho_actual := 60 + 128;
+        ventana(ancho_actual, 255, -60);   -- en 255 ya no entra en el siguiente
+        ventana(ancho_actual, -1, 0);      -- sigue el anterior
+        ancho_actual := -60 + 128;
+        ventana(ancho_actual, -1, 0);      -- ahora si el nuevo
         report "periodos revisados: " & integer'image(periodos);
 
         -- 4) reset a media marcha

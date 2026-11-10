@@ -40,7 +40,7 @@ begin
 
     clk <= not clk after T_CLK / 2 when not fin;
 
-    process (clk)
+    generar_tick_fs : process (clk)
     begin
         if rising_edge(clk) then
             tick_fs <= not tick_fs;
@@ -65,13 +65,13 @@ begin
         );
 
     estimulo : process
-        variable m, ant  : integer;
-        variable maxi    : integer;
-        variable mini    : integer;
-        variable cruces  : natural;
-        variable n       : natural;
-        variable inicio  : natural;
-        variable periodo : real;
+        variable valor, valor_previo : integer;
+        variable maximo              : integer;
+        variable minimo              : integer;
+        variable cruces              : natural;
+        variable num_muestras        : natural;
+        variable inicio              : natural;
+        variable periodo             : real;
 
         procedure una_muestra is
         begin
@@ -79,37 +79,37 @@ begin
             wait for 1 ns;
         end procedure;
 
-        -- mide en muestras la duracion de p periodos (cruces por
+        -- mide en muestras la duracion de num_periodos periodos (cruces por
         -- cero hacia arriba) y los picos de la senal
-        procedure mide (p : natural; per : out real; pmax, pmin : out integer) is
-            variable c, k, k0 : natural := 0;
-            variable a, v     : integer;
-            variable hi, lo   : integer;
+        procedure mide (num_periodos : natural; periodo_medido : out real; pico_max, pico_min : out integer) is
+            variable cruces_vistos, muestra_actual, muestra_primer_cruce : natural := 0;
+            variable valor_previo_mide, valor_mide                       : integer;
+            variable pico_alto, pico_bajo                                : integer;
         begin
-            hi := -1000;
-            lo := 1000;
-            a  := to_integer(signed(muestra));
-            k  := 0;
-            k0 := 0;
-            while c <= p and k < 200000 loop
+            pico_alto            := -1000;
+            pico_bajo            := 1000;
+            valor_previo_mide    := to_integer(signed(muestra));
+            muestra_actual       := 0;
+            muestra_primer_cruce := 0;
+            while cruces_vistos <= num_periodos and muestra_actual < 200000 loop
                 una_muestra;
-                k := k + 1;
-                v := to_integer(signed(muestra));
-                if a < 0 and v >= 0 then
-                    if c = 0 then
-                        k0 := k;
+                muestra_actual := muestra_actual + 1;
+                valor_mide := to_integer(signed(muestra));
+                if valor_previo_mide < 0 and valor_mide >= 0 then
+                    if cruces_vistos = 0 then
+                        muestra_primer_cruce := muestra_actual;
                     end if;
-                    c := c + 1;
+                    cruces_vistos := cruces_vistos + 1;
                 end if;
-                if c > 0 then
-                    if v > hi then hi := v; end if;
-                    if v < lo then lo := v; end if;
+                if cruces_vistos > 0 then
+                    if valor_mide > pico_alto then pico_alto := valor_mide; end if;
+                    if valor_mide < pico_bajo then pico_bajo := valor_mide; end if;
                 end if;
-                a := v;
+                valor_previo_mide := valor_mide;
             end loop;
-            per  := real(k - k0) / real(p);
-            pmax := hi;
-            pmin := lo;
+            periodo_medido := real(muestra_actual - muestra_primer_cruce) / real(num_periodos);
+            pico_max       := pico_alto;
+            pico_min       := pico_bajo;
         end procedure;
     begin
         rst <= '1';
@@ -123,10 +123,10 @@ begin
         for i in 1 to 300 loop
             una_muestra;
         end loop;
-        ant := to_integer(signed(muestra));
+        valor_previo := to_integer(signed(muestra));
         for i in 1 to 300 loop
             una_muestra;
-            assert to_integer(signed(muestra)) = ant
+            assert to_integer(signed(muestra)) = valor_previo
                 report "tb_voz: la nota 0 no debe oscilar" severity error;
         end loop;
         gate <= '0';
@@ -141,10 +141,10 @@ begin
         for i in 1 to 500 loop
             una_muestra;
         end loop;
-        mide(100, periodo, maxi, mini);
+        mide(100, periodo, maximo, minimo);
         assert abs (periodo - 48828.125 / 440.0) < 0.05
             report "tb_voz: periodo de A4 incorrecto" severity error;
-        assert maxi >= 125 and maxi <= 127 and mini <= -125 and mini >= -127
+        assert maximo >= 125 and maximo <= 127 and minimo <= -125 and minimo >= -127
             report "tb_voz: amplitud con sustain 255 incorrecta" severity error;
 
         -- sustain de 128 (cambio en operacion)
@@ -152,8 +152,8 @@ begin
         for i in 1 to 5000 loop
             una_muestra;
         end loop;
-        mide(20, periodo, maxi, mini);
-        assert maxi >= 62 and maxi <= 64 and mini <= -62 and mini >= -64
+        mide(20, periodo, maximo, minimo);
+        assert maximo >= 62 and maximo <= 64 and minimo <= -62 and minimo >= -64
             report "tb_voz: amplitud con sustain 128 incorrecta" severity error;
 
         -- 3) cambio de nota y de forma sin soltar
@@ -162,7 +162,7 @@ begin
         for i in 1 to 200 loop
             una_muestra;
         end loop;
-        mide(100, periodo, maxi, mini);
+        mide(100, periodo, maximo, minimo);
         assert abs (periodo - 48828.125 / 880.0) < 0.05
             report "tb_voz: periodo de A5 incorrecto" severity error;
 

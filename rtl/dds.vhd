@@ -23,20 +23,22 @@ entity dds is
 end entity dds;
 
 architecture rtl of dds is
-    signal acc : unsigned(23 downto 0) := (others => '0');
+    signal acumulador_fase : unsigned(23 downto 0) := (others => '0');
 begin
 
-    process (clk)
+    -- La suma da la vuelta sola al pasar de 2**24 - 1, que es justo
+    -- el modulo que pide el DDS
+    acumular_fase : process (clk)
     begin
         if rising_edge(clk) then
             if rst = '1' then
-                acc <= (others => '0');
+                acumulador_fase <= (others => '0');
             elsif tick_fs = '1' then
-                acc <= acc + unsigned(inc);
+                acumulador_fase <= acumulador_fase + unsigned(inc);
             end if;
         end if;
     end process;
 
-    fase <= std_logic_vector(acc);
+    fase <= std_logic_vector(acumulador_fase);
 
 end architecture rtl;

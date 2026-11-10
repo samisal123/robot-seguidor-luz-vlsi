@@ -24,21 +24,21 @@ architecture sim of tb_base_tiempo is
     signal tick_1ms : std_logic;
     signal fin      : boolean := false;
 
-    -- mide el periodo y el ancho de un tick durante n pulsos
-    procedure revisar (signal reloj : in std_logic; signal t : in std_logic;
-                       periodo : time; n : natural; nombre : string) is
+    -- mide el periodo y el ancho de un tick durante num_pulsos pulsos
+    procedure revisar (signal reloj : in std_logic; signal pulso : in std_logic;
+                       periodo : time; num_pulsos : natural; nombre : string) is
         variable ultimo : time := -1 ns;
         variable ancho  : natural;
     begin
-        for i in 1 to n loop
-            wait until rising_edge(reloj) and t = '1';
+        for i in 1 to num_pulsos loop
+            wait until rising_edge(reloj) and pulso = '1';
             if ultimo >= 0 ns then
                 assert now - ultimo = periodo
                     report "tb_base_tiempo: " & nombre & ": periodo incorrecto" severity error;
             end if;
             ultimo := now;
             ancho := 0;
-            while t = '1' loop
+            while pulso = '1' loop
                 wait until rising_edge(reloj);
                 ancho := ancho + 1;
             end loop;
@@ -67,15 +67,15 @@ begin
     end process;
 
     estimulo : process
-        variable t0 : time;
+        variable tiempo_inicio : time;
     begin
         wait for 30 us;            -- rst mas largo que un periodo de tick_fs
         wait until rising_edge(clk);
         rst <= '0';
-        t0 := now;
+        tiempo_inicio := now;
         -- 4) tras el rst, el primer tick_fs sale en el flanco FS_DIV
         wait until rising_edge(clk) and tick_fs = '1';
-        assert now - t0 = (FS_DIV + 1) * T_CLK
+        assert now - tiempo_inicio = (FS_DIV + 1) * T_CLK
             report "tb_base_tiempo: el rst no reinicio la cuenta de tick_fs" severity error;
 
         revisar(clk, tick_fs, FS_DIV * T_CLK, 30, "tick_fs");
@@ -88,12 +88,12 @@ begin
         wait until rising_edge(clk);
         wait until rising_edge(clk);
         rst <= '0';
-        t0 := now;
+        tiempo_inicio := now;
         wait until rising_edge(clk) and tick_fs = '1';
-        assert now - t0 = (FS_DIV + 1) * T_CLK
+        assert now - tiempo_inicio = (FS_DIV + 1) * T_CLK
             report "tb_base_tiempo: el rst no reinicio tick_fs a mitad de cuenta" severity error;
         wait until rising_edge(clk) and tick_1ms = '1';
-        assert now - t0 = 1 ms + T_CLK
+        assert now - tiempo_inicio = 1 ms + T_CLK
             report "tb_base_tiempo: el rst no reinicio tick_1ms a mitad de cuenta" severity error;
 
         report "tb_base_tiempo: OK";

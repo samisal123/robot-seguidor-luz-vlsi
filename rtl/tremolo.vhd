@@ -4,9 +4,10 @@
 -- unos 5 Hz y profundidad de 50 %.
 --   LFO: acumulador de fase de 20 bits que avanza INC_LFO por
 --        muestra; f = INC_LFO * Fs / 2**20 (107 -> 4.98 Hz).
---        tri sube de 0 a 255 en medio periodo y baja en el otro.
---   ganancia g = 256 - tri / 2   (de 256 = 1.0 a 129 = 0.504)
---   y = x * g / 256              (corrimiento aritmetico)
+--        La onda triangular sube de 0 a 255 en medio periodo y
+--        baja en el otro.
+--   ganancia = 256 - triangular / 2   (de 256 = 1.0 a 129 = 0.504)
+--   y = x * ganancia / 256            (corrimiento aritmetico)
 -- Con activo = '0' la muestra pasa sin cambio (el LFO sigue).
 -- Muestras de 12 bits con signo; |y| <= |x|, nunca satura.
 -- Tres etapas registradas (LFO, producto, escala): sal_valida
@@ -34,64 +35,67 @@ architecture rtl of tremolo is
     constant FS_HZ   : natural := CLK_HZ_SIS / FS_DIV;                 -- 48 828
     constant INC_LFO : natural := (5 * 2**20 + FS_HZ / 2) / FS_HZ;     -- 107
 
-    signal fase   : unsigned(19 downto 0) := (others => '0');
-    signal g      : unsigned(8 downto 0) := to_unsigned(256, 9);
-    signal x_r    : signed(11 downto 0) := (others => '0');
-    signal x_r2   : signed(11 downto 0) := (others => '0');
-    signal prod   : signed(21 downto 0) := (others => '0');
-    signal act_r  : std_logic := '0';
-    signal act_r2 : std_logic := '0';
-    signal v1, v2 : std_logic := '0';
-    signal s_y    : signed(11 downto 0) := (others => '0');
-    signal s_val  : std_logic := '0';
+    signal fase_lfo                     : unsigned(19 downto 0) := (others => '0');
+    signal ganancia                     : unsigned(8 downto 0) := to_unsigned(256, 9);
+    signal muestra_etapa1               : signed(11 downto 0) := (others => '0');
+    signal muestra_etapa2               : signed(11 downto 0) := (others => '0');
+    signal producto                     : signed(21 downto 0) := (others => '0');
+    signal activo_etapa1                : std_logic := '0';
+    signal activo_etapa2                : std_logic := '0';
+    signal valida_etapa1, valida_etapa2 : std_logic := '0';
+    signal salida_reg                   : signed(11 downto 0) := (others => '0');
+    signal valida_reg                   : std_logic := '0';
 begin
 
-    process (clk)
-        variable tri : unsigned(7 downto 0);
+    -- Cada etapa pasa la muestra, su bandera de activo y su pulso de
+    -- valida a la siguiente, asi el efecto puede prenderse a mitad de
+    -- camino sin mezclar muestras
+    aplicar_tremolo : process (clk)
+        variable triangular : unsigned(7 downto 0);
     begin
         if rising_edge(clk) then
-            v1    <= '0';
-            v2    <= '0';
-            s_val <= '0';
+            valida_etapa1 <= '0';
+            valida_etapa2 <= '0';
+            valida_reg    <= '0';
             if rst = '1' then
-                fase <= (others => '0');
-                g    <= to_unsigned(256, 9);
-                s_y  <= (others => '0');
+                fase_lfo   <= (others => '0');
+                ganancia   <= to_unsigned(256, 9);
+                salida_reg <= (others => '0');
             else
                 -- Etapa 1: LFO triangular, ganancia y captura de la muestra
                 if ent_valida = '1' then
-                    fase <= fase + INC_LFO;
-                    if fase(19) = '0' then
-                        tri := fase(18 downto 11);
+                    fase_lfo <= fase_lfo + INC_LFO;
+                    if fase_lfo(19) = '0' then
+                        triangular := fase_lfo(18 downto 11);
                     else
-                        tri := 255 - fase(18 downto 11);
+                        triangular := 255 - fase_lfo(18 downto 11);
                     end if;
-                    g     <= to_unsigned(256, 9) - resize(tri(7 downto 1), 9);
-                    x_r   <= signed(x);
-                    act_r <= activo;
-                    v1    <= '1';
+                    ganancia       <= to_unsigned(256, 9) - resize(triangular(7 downto 1), 9);
+                    muestra_etapa1 <= signed(x);
+                    activo_etapa1  <= activo;
+                    valida_etapa1  <= '1';
                 end if;
-                -- Etapa 2: producto x * g
-                if v1 = '1' then
-                    prod   <= x_r * signed('0' & g);
-                    x_r2   <= x_r;
-                    act_r2 <= act_r;
-                    v2     <= '1';
+                -- Etapa 2: producto x * ganancia
+                if valida_etapa1 = '1' then
+                    producto       <= muestra_etapa1 * signed('0' & ganancia);
+                    muestra_etapa2 <= muestra_etapa1;
+                    activo_etapa2  <= activo_etapa1;
+                    valida_etapa2  <= '1';
                 end if;
                 -- Etapa 3: escala entre 256 o paso directo
-                if v2 = '1' then
-                    if act_r2 = '1' then
-                        s_y <= resize(shift_right(prod, 8), 12);
+                if valida_etapa2 = '1' then
+                    if activo_etapa2 = '1' then
+                        salida_reg <= resize(shift_right(producto, 8), 12);
                     else
-                        s_y <= x_r2;
+                        salida_reg <= muestra_etapa2;
                     end if;
-                    s_val <= '1';
+                    valida_reg <= '1';
                 end if;
             end if;
         end if;
     end process;
 
-    y          <= std_logic_vector(s_y);
-    sal_valida <= s_val;
+    y          <= std_logic_vector(salida_reg);
+    sal_valida <= valida_reg;
 
 end architecture rtl;

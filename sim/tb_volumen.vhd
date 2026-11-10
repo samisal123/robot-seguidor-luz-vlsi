@@ -55,27 +55,27 @@ begin
     estimulo : process
         variable casos : natural := 0;
 
-        procedure probar (xv, v : integer) is
-            variable ve, e : integer;
+        procedure probar (entrada, nivel : integer) is
+            variable nivel_efectivo, esperado : integer;
         begin
-            x          <= std_logic_vector(to_signed(xv, 12));
-            vol        <= std_logic_vector(to_unsigned(v, 3));
+            x          <= std_logic_vector(to_signed(entrada, 12));
+            vol        <= std_logic_vector(to_unsigned(nivel, 3));
             ent_valida <= '1';
             wait until rising_edge(clk);
             ent_valida <= '0';
             wait for 1 ns;
-            if v > 4 then
-                ve := 4;
+            if nivel > 4 then
+                nivel_efectivo := 4;
             else
-                ve := v;
+                nivel_efectivo := nivel;
             end if;
-            e := piso_div(xv * ve, 4);
+            esperado := piso_div(entrada * nivel_efectivo, 4);
             assert sal_valida = '1'
                 report "sal_valida no llego 1 ciclo despues de ent_valida" severity error;
-            assert to_integer(signed(y)) = e
-                report "vol " & integer'image(v) & ", x = " & integer'image(xv) &
+            assert to_integer(signed(y)) = esperado
+                report "vol " & integer'image(nivel) & ", x = " & integer'image(entrada) &
                        ": y = " & integer'image(to_integer(signed(y))) &
-                       ", se esperaba " & integer'image(e) severity error;
+                       ", se esperaba " & integer'image(esperado) severity error;
             wait until rising_edge(clk);
             wait for 1 ns;
             assert sal_valida = '0'
@@ -92,19 +92,19 @@ begin
         rst <= '0';
 
         -- 2) niveles con escala completa
-        for v in 0 to 4 loop
-            probar(2032, v);
-            assert to_integer(signed(y)) = NIVELES(v)
-                report "nivel " & integer'image(v) & " de 2032 incorrecto" severity error;
-            probar(-2032, v);
-            assert to_integer(signed(y)) = -NIVELES(v)
-                report "nivel " & integer'image(v) & " de -2032 incorrecto" severity error;
+        for nivel in 0 to 4 loop
+            probar(2032, nivel);
+            assert to_integer(signed(y)) = NIVELES(nivel)
+                report "nivel " & integer'image(nivel) & " de 2032 incorrecto" severity error;
+            probar(-2032, nivel);
+            assert to_integer(signed(y)) = -NIVELES(nivel)
+                report "nivel " & integer'image(nivel) & " de -2032 incorrecto" severity error;
         end loop;
 
         -- 1) barrido completo
-        for v in 0 to 7 loop
-            for xv in -2048 to 2047 loop
-                probar(xv, v);
+        for nivel in 0 to 7 loop
+            for entrada in -2048 to 2047 loop
+                probar(entrada, nivel);
             end loop;
         end loop;
 

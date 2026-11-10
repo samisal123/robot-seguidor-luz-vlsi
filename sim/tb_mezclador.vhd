@@ -27,14 +27,14 @@ architecture sim of tb_mezclador is
     constant REJILLA : t_lista := (-128, -127, -126, -100, -64, -33, -1, 0,
                                    1, 32, 63, 64, 100, 126, 127);
 
-    signal clk        : std_logic := '0';
-    signal rst        : std_logic := '1';
-    signal ent_valida : std_logic := '0';
+    signal clk              : std_logic := '0';
+    signal rst              : std_logic := '1';
+    signal ent_valida       : std_logic := '0';
     signal voz0, voz1, voz2 : std_logic_vector(7 downto 0) := (others => '0');
-    signal mezcla     : std_logic_vector(11 downto 0);
-    signal sal_valida : std_logic;
-    signal satura     : std_logic;
-    signal fin        : boolean := false;
+    signal mezcla           : std_logic_vector(11 downto 0);
+    signal sal_valida       : std_logic;
+    signal satura           : std_logic;
+    signal fin              : boolean := false;
 begin
 
     clk <= not clk after T_CLK / 2 when not fin;
@@ -57,8 +57,8 @@ begin
 
         -- Manda una muestra y revisa la salida y el pulso de validez
         procedure probar (a, b, c : integer) is
-            variable p, e : integer;
-            variable sat  : std_logic;
+            variable suma_escalada, esperado : integer;
+            variable satura_esperada         : std_logic;
         begin
             voz0       <= std_logic_vector(to_signed(a, 8));
             voz1       <= std_logic_vector(to_signed(b, 8));
@@ -67,28 +67,28 @@ begin
             wait until rising_edge(clk);       -- el mezclador captura
             ent_valida <= '0';
             wait for 1 ns;
-            p := 8 * (a + b + c);
-            if p > TOPE then
-                e := TOPE;  sat := '1';
-            elsif p < -TOPE then
-                e := -TOPE; sat := '1';
+            suma_escalada := 8 * (a + b + c);
+            if suma_escalada > TOPE then
+                esperado := TOPE;  satura_esperada := '1';
+            elsif suma_escalada < -TOPE then
+                esperado := -TOPE; satura_esperada := '1';
             else
-                e := p;     sat := '0';
+                esperado := suma_escalada;     satura_esperada := '0';
             end if;
             assert sal_valida = '1'
                 report "sal_valida no llego 1 ciclo despues de ent_valida" severity error;
-            assert to_integer(signed(mezcla)) = e
+            assert to_integer(signed(mezcla)) = esperado
                 report "mezcla(" & integer'image(a) & "," & integer'image(b) & "," &
                        integer'image(c) & ") = " & integer'image(to_integer(signed(mezcla))) &
-                       ", se esperaba " & integer'image(e) severity error;
-            assert satura = sat
+                       ", se esperaba " & integer'image(esperado) severity error;
+            assert satura = satura_esperada
                 report "satura incorrecta con (" & integer'image(a) & "," & integer'image(b) &
                        "," & integer'image(c) & ")" severity error;
             wait until rising_edge(clk);       -- ciclo sin ent_valida
             wait for 1 ns;
             assert sal_valida = '0'
                 report "sal_valida dura mas de un ciclo" severity error;
-            assert to_integer(signed(mezcla)) = e
+            assert to_integer(signed(mezcla)) = esperado
                 report "la mezcla no se mantuvo sin ent_valida" severity error;
             casos := casos + 1;
         end procedure;

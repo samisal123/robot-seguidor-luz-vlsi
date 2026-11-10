@@ -15,10 +15,10 @@ end entity tb_sync_2ff;
 
 architecture sim of tb_sync_2ff is
     constant T_CLK : time := 20 ns;
-    signal clk : std_logic := '0';
-    signal d   : std_logic_vector(3 downto 0) := "1111";
-    signal q   : std_logic_vector(3 downto 0);
-    signal fin : boolean := false;
+    signal clk     : std_logic := '0';
+    signal d       : std_logic_vector(3 downto 0) := "1111";
+    signal q       : std_logic_vector(3 downto 0);
+    signal fin     : boolean := false;
 begin
 
     clk <= not clk after T_CLK / 2 when not fin;
@@ -32,7 +32,7 @@ begin
         constant VALORES : t_valores := ("0000", "0101", "1010", "0001", "1111", "1000");
         -- desfase del cambio respecto al flanco de subida
         type t_fases is array (natural range <>) of time;
-        constant FASES : t_fases := (1 ns, 5 ns, 10 ns, 15 ns, 19 ns, 3 ns);
+        constant FASES  : t_fases := (1 ns, 5 ns, 10 ns, 15 ns, 19 ns, 3 ns);
         variable previo : std_logic_vector(3 downto 0) := "1111";
     begin
         wait for 1 ns;

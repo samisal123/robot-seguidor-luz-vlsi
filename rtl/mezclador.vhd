@@ -32,41 +32,44 @@ end entity mezclador;
 
 architecture rtl of mezclador is
     constant TOPE : integer := 2032;   -- 127 * 16
-    signal s_mezcla : signed(11 downto 0) := (others => '0');
-    signal s_valida : std_logic := '0';
-    signal s_satura : std_logic := '0';
+
+    signal mezcla_reg : signed(11 downto 0) := (others => '0');
+    signal valida_reg : std_logic := '0';
+    signal satura_reg : std_logic := '0';
 begin
 
-    process (clk)
-        variable suma : integer range -384 to 384;
-        variable p    : integer range -3072 to 3072;
+    -- Con cada muestra valida: suma las tres voces, multiplica por 8
+    -- para pasar al formato de 12 bits y satura a +-TOPE
+    mezclar_voces : process (clk)
+        variable suma          : integer range -384 to 384;
+        variable suma_escalada : integer range -3072 to 3072;
     begin
         if rising_edge(clk) then
-            s_valida <= '0';
+            valida_reg <= '0';
             if rst = '1' then
-                s_mezcla <= (others => '0');
-                s_satura <= '0';
+                mezcla_reg <= (others => '0');
+                satura_reg <= '0';
             elsif ent_valida = '1' then
                 suma := to_integer(signed(voz0)) + to_integer(signed(voz1)) +
                         to_integer(signed(voz2));
-                p := suma * 8;
-                if p > TOPE then
-                    s_mezcla <= to_signed(TOPE, 12);
-                    s_satura <= '1';
-                elsif p < -TOPE then
-                    s_mezcla <= to_signed(-TOPE, 12);
-                    s_satura <= '1';
+                suma_escalada := suma * 8;
+                if suma_escalada > TOPE then
+                    mezcla_reg <= to_signed(TOPE, 12);
+                    satura_reg <= '1';
+                elsif suma_escalada < -TOPE then
+                    mezcla_reg <= to_signed(-TOPE, 12);
+                    satura_reg <= '1';
                 else
-                    s_mezcla <= to_signed(p, 12);
-                    s_satura <= '0';
+                    mezcla_reg <= to_signed(suma_escalada, 12);
+                    satura_reg <= '0';
                 end if;
-                s_valida <= '1';
+                valida_reg <= '1';
             end if;
         end if;
     end process;
 
-    mezcla     <= std_logic_vector(s_mezcla);
-    sal_valida <= s_valida;
-    satura     <= s_satura;
+    mezcla     <= std_logic_vector(mezcla_reg);
+    sal_valida <= valida_reg;
+    satura     <= satura_reg;
 
 end architecture rtl;

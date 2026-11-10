@@ -53,11 +53,11 @@ begin
             end loop;
         end procedure;
 
-        variable esperado : unsigned(23 downto 0);
-        variable vueltas  : natural;
-        variable ant      : std_logic;
-        variable f_real   : real;
-        variable f_ideal  : real;
+        variable esperado        : unsigned(23 downto 0);
+        variable vueltas         : natural;
+        variable bit_alto_previo : std_logic;
+        variable f_real          : real;
+        variable f_ideal         : real;
     begin
         rst <= '1';
         wait until rising_edge(clk);
@@ -91,26 +91,26 @@ begin
         rst <= '1';
         wait until rising_edge(clk);
         rst <= '0';
-        inc <= std_logic_vector(to_unsigned(inc_nota(57), 24));
+        inc <= std_logic_vector(to_unsigned(calcular_inc_nota(57), 24));
         vueltas := 0;
-        ant := '0';
+        bit_alto_previo := '0';
         for i in 1 to 48828 loop
             tick_fs <= '1';
             wait until rising_edge(clk);
             tick_fs <= '0';
             wait for 1 ns;
-            if ant = '1' and fase(23) = '0' then
+            if bit_alto_previo = '1' and fase(23) = '0' then
                 vueltas := vueltas + 1;
             end if;
-            ant := fase(23);
+            bit_alto_previo := fase(23);
         end loop;
         assert vueltas = 440 or vueltas = 439
             report "tb_dds: A4 dio " & integer'image(vueltas) & " vueltas en 1 s" severity error;
 
         -- 5) incrementos de todas las notas que usa el teclado (24 a 95)
-        assert inc_nota(0) = 0 report "tb_dds: la nota 0 debe ser silencio" severity error;
+        assert calcular_inc_nota(0) = 0 report "tb_dds: la nota 0 debe ser silencio" severity error;
         for n in 24 to 95 loop
-            f_real  := real(inc_nota(n)) * 48828.125 / 16777216.0;
+            f_real  := real(calcular_inc_nota(n)) * 48828.125 / 16777216.0;
             f_ideal := 440.0 * 2.0 ** (real(n - 57) / 12.0);
             assert abs (f_real - f_ideal) / f_ideal < 0.001
                 report "tb_dds: la nota " & integer'image(n) & " esta desafinada" severity error;

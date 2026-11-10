@@ -6,13 +6,13 @@
 -- repeticion vale la mitad de la anterior.
 -- La linea de retardo es una RAM de RETARDO x 12 bits con
 -- escritura sincrona y lectura registrada (plantilla de RAM de un
--- puerto de Quartus, se mapea en bloques M4K: 4096 x 12 bits son
--- 12 de los 26 bloques de la EP2C5). Por cada muestra se
--- lee la posicion ptr (lo que se escribio hace RETARDO muestras),
--- se calcula y, se escribe y en esa misma posicion y ptr avanza.
--- La RAM no necesita valores iniciales: hasta que ptr da la
--- primera vuelta despues del reset (lleno = '0') el retardo se
--- toma como 0, asi nunca se oye basura.
+-- puerto de Quartus, que la mapea en bloques M4K; en la
+-- compilacion para la EP2C5 ocupa 11 de los 26 bloques). Con cada muestra se lee
+-- la posicion del puntero (lo que se escribio hace RETARDO
+-- muestras), se calcula y, se escribe y en esa misma posicion y
+-- el puntero avanza. La RAM no necesita valores iniciales: hasta
+-- que el puntero da su primera vuelta despues del reset
+-- (retardo_lleno = '0') el retardo vale 0 y nunca se oye basura.
 -- Con activo = '0' la muestra pasa sin cambio y en la RAM se
 -- escribe x, asi al activarlo el eco empieza con lo reciente.
 -- sal_valida llega 3 ciclos despues de ent_valida; acepta una
@@ -43,106 +43,116 @@ architecture rtl of eco is
     constant TOPE : integer := 2032;   -- 127 * 16
 
     type t_ram is array (0 to RETARDO - 1) of std_logic_vector(11 downto 0);
-    signal ram : t_ram;
+    signal memoria_retardo : t_ram;
 
-    signal ptr   : natural range 0 to RETARDO - 1 := 0;
-    signal q     : std_logic_vector(11 downto 0);
-    signal we    : std_logic := '0';
-    signal wdato : std_logic_vector(11 downto 0) := (others => '0');
-    signal lleno : std_logic := '0';
+    signal puntero       : natural range 0 to RETARDO - 1 := 0;
+    signal dato_leido    : std_logic_vector(11 downto 0);
+    signal escribir      : std_logic := '0';
+    signal dato_escribir : std_logic_vector(11 downto 0) := (others => '0');
+    signal retardo_lleno : std_logic := '0';
 
-    type t_fase is (REPOSO, CALCULA, ESCRIBE);
-    signal fase  : t_fase := REPOSO;
-    signal x_r   : signed(11 downto 0) := (others => '0');
-    signal act_r : std_logic := '0';
-    signal s_y   : signed(11 downto 0) := (others => '0');
-    signal s_val : std_logic := '0';
-    signal s_sat : std_logic := '0';
+    type t_etapa_eco is (REPOSO, CALCULA, ESCRIBE);
+    signal etapa_eco   : t_etapa_eco := REPOSO;
+    signal entrada_reg : signed(11 downto 0) := (others => '0');
+    signal activo_reg  : std_logic := '0';
+    signal salida_reg  : signed(11 downto 0) := (others => '0');
+    signal valida_reg  : std_logic := '0';
+    signal satura_reg  : std_logic := '0';
 begin
 
-    -- RAM: escritura sincrona, lectura registrada (M9K)
-    process (clk)
+    -- Linea de retardo: escritura sincrona y lectura registrada en la
+    -- misma direccion, la forma que Quartus mapea en bloques M4K
+    leer_escribir_retardo : process (clk)
     begin
         if rising_edge(clk) then
-            if we = '1' then
-                ram(ptr) <= wdato;
+            if escribir = '1' then
+                memoria_retardo(puntero) <= dato_escribir;
             end if;
-            q <= ram(ptr);
+            dato_leido <= memoria_retardo(puntero);
         end if;
     end process;
 
-    process (clk)
-        variable d : integer range -2048 to 2047;
-        variable s : integer range -4096 to 4096;
-        variable r : integer range -2032 to 2032;
+    -- Recorre tres pasos por muestra:
+    --   REPOSO   espera ent_valida y guarda la muestra de entrada
+    --   CALCULA  suma la mitad de la muestra retardada y satura
+    --   ESCRIBE  la RAM guarda el resultado y el puntero avanza
+    calcular_eco : process (clk)
+        variable retardada     : integer range -2048 to 2047;
+        variable suma          : integer range -4096 to 4096;
+        variable suma_saturada : integer range -2032 to 2032;
     begin
         if rising_edge(clk) then
-            we    <= '0';
-            s_val <= '0';
+            escribir   <= '0';
+            valida_reg <= '0';
             if rst = '1' then
-                fase  <= REPOSO;
-                ptr   <= 0;
-                lleno <= '0';
-                s_y   <= (others => '0');
-                s_sat <= '0';
+                etapa_eco     <= REPOSO;
+                puntero       <= 0;
+                retardo_lleno <= '0';
+                salida_reg    <= (others => '0');
+                satura_reg    <= '0';
             else
-                case fase is
+                case etapa_eco is
                     when REPOSO =>
-                        -- q ya trae ram(ptr): ptr no cambio desde la ultima escritura
+                        -- dato_leido ya trae la posicion del puntero: no
+                        -- ha cambiado desde la ultima escritura
                         if ent_valida = '1' then
-                            x_r   <= signed(x);
-                            act_r <= activo;
-                            fase  <= CALCULA;
+                            entrada_reg <= signed(x);
+                            activo_reg  <= activo;
+                            etapa_eco   <= CALCULA;
                         end if;
 
                     when CALCULA =>
-                        if lleno = '1' then
-                            d := to_integer(signed(q));
+                        if retardo_lleno = '1' then
+                            retardada := to_integer(signed(dato_leido));
                         else
-                            d := 0;
+                            retardada := 0;
                         end if;
-                        -- y = x + d/2 (corrimiento aritmetico), saturado
-                        s := to_integer(x_r) + to_integer(shift_right(to_signed(d, 12), 1));
-                        if s > TOPE then
-                            r := TOPE;
-                        elsif s < -TOPE then
-                            r := -TOPE;
+                        -- y = x + retardada / 2 (corrimiento aritmetico), saturado
+                        suma := to_integer(entrada_reg) +
+                                to_integer(shift_right(to_signed(retardada, 12), 1));
+                        if suma > TOPE then
+                            suma_saturada := TOPE;
+                        elsif suma < -TOPE then
+                            suma_saturada := -TOPE;
                         else
-                            r := s;
+                            suma_saturada := suma;
                         end if;
-                        if act_r = '1' then
-                            s_y   <= to_signed(r, 12);
-                            wdato <= std_logic_vector(to_signed(r, 12));
-                            if s > TOPE or s < -TOPE then
-                                s_sat <= '1';
+                        -- sin efecto la muestra pasa igual, pero tambien se
+                        -- guarda para que el eco arranque con lo reciente
+                        if activo_reg = '1' then
+                            salida_reg    <= to_signed(suma_saturada, 12);
+                            dato_escribir <= std_logic_vector(to_signed(suma_saturada, 12));
+                            if suma > TOPE or suma < -TOPE then
+                                satura_reg <= '1';
                             else
-                                s_sat <= '0';
+                                satura_reg <= '0';
                             end if;
                         else
-                            s_y   <= x_r;
-                            wdato <= std_logic_vector(x_r);
-                            s_sat <= '0';
+                            salida_reg    <= entrada_reg;
+                            dato_escribir <= std_logic_vector(entrada_reg);
+                            satura_reg    <= '0';
                         end if;
-                        we   <= '1';
-                        fase <= ESCRIBE;
+                        escribir  <= '1';
+                        etapa_eco <= ESCRIBE;
 
                     when ESCRIBE =>
-                        -- en este flanco la RAM escribe wdato en ram(ptr)
-                        if ptr = RETARDO - 1 then
-                            ptr   <= 0;
-                            lleno <= '1';
+                        -- en este flanco la RAM guarda dato_escribir en la
+                        -- posicion del puntero
+                        if puntero = RETARDO - 1 then
+                            puntero       <= 0;
+                            retardo_lleno <= '1';
                         else
-                            ptr <= ptr + 1;
+                            puntero <= puntero + 1;
                         end if;
-                        s_val <= '1';
-                        fase  <= REPOSO;
+                        valida_reg <= '1';
+                        etapa_eco  <= REPOSO;
                 end case;
             end if;
         end if;
     end process;
 
-    y          <= std_logic_vector(s_y);
-    sal_valida <= s_val;
-    satura     <= s_sat;
+    y          <= std_logic_vector(salida_reg);
+    sal_valida <= valida_reg;
+    satura     <= satura_reg;
 
 end architecture rtl;

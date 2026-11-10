@@ -23,24 +23,26 @@ entity sync_2ff is
 end entity sync_2ff;
 
 architecture rtl of sync_2ff is
-    signal meta : std_logic_vector(WIDTH - 1 downto 0) := (others => INIT);
-    signal sinc : std_logic_vector(WIDTH - 1 downto 0) := (others => INIT);
+    signal primera_etapa : std_logic_vector(WIDTH - 1 downto 0) := (others => INIT);
+    signal segunda_etapa : std_logic_vector(WIDTH - 1 downto 0) := (others => INIT);
 
     -- Le dice a Quartus que es una cadena de sincronizacion: la deja
     -- junta y la incluye en el reporte de metaestabilidad (MTBF)
     attribute altera_attribute : string;
-    attribute altera_attribute of meta : signal is
+    attribute altera_attribute of primera_etapa : signal is
         "-name SYNCHRONIZER_IDENTIFICATION ""FORCED IF ASYNCHRONOUS""";
 begin
 
-    process (clk)
+    -- d entra a la primera etapa y un ciclo despues pasa a la segunda,
+    -- que es la salida
+    sincronizar : process (clk)
     begin
         if rising_edge(clk) then
-            meta <= d;
-            sinc <= meta;
+            primera_etapa <= d;
+            segunda_etapa <= primera_etapa;
         end if;
     end process;
 
-    q <= sinc;
+    q <= segunda_etapa;
 
 end architecture rtl;

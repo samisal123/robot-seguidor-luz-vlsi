@@ -44,80 +44,80 @@ begin
         );
 
     estimulo : process
-        variable m, ant  : integer;
-        variable saltos  : natural;
-        variable maxi    : integer;
-        variable mini    : integer;
-        variable ideal   : real;
+        variable valor, valor_previo : integer;
+        variable saltos              : natural;
+        variable maximo              : integer;
+        variable minimo              : integer;
+        variable valor_ideal         : real;
         type t_formas is array (0 to 3) of std_logic_vector(1 downto 0);
         constant FORMAS : t_formas := (W_CUADRADA, W_TRIANGULAR, W_SIERRA, W_SENO);
     begin
-        for w in 0 to 3 loop
-            forma  <= FORMAS(w);
-            saltos := 0;
-            maxi   := -1000;
-            mini   := 1000;
-            ant    := 0;
-            for k in 0 to 65535 loop
-                fase <= std_logic_vector(to_unsigned(k, 16)) & x"00";
+        for indice_forma in 0 to 3 loop
+            forma  <= FORMAS(indice_forma);
+            saltos       := 0;
+            maximo       := -1000;
+            minimo       := 1000;
+            valor_previo := 0;
+            for paso_fase in 0 to 65535 loop
+                fase <= std_logic_vector(to_unsigned(paso_fase, 16)) & x"00";
                 wait until rising_edge(clk);
                 wait until rising_edge(clk);   -- 2 ciclos de latencia
                 wait for 1 ns;
-                m := to_integer(signed(muestra));
+                valor := to_integer(signed(muestra));
                 -- 1) rango
-                assert m >= -127 and m <= 127
+                assert valor >= -127 and valor <= 127
                     report "tb_forma_onda: muestra fuera de rango" severity error;
-                if m > maxi then maxi := m; end if;
-                if m < mini then mini := m; end if;
-                case w is
+                if valor > maximo then maximo := valor; end if;
+                if valor < minimo then minimo := valor; end if;
+                case indice_forma is
                     when 0 =>
                         -- 2) cuadrada
-                        if k < 32768 then
-                            assert m = 127 report "tb_forma_onda: cuadrada debe ser 127" severity error;
+                        if paso_fase < 32768 then
+                            assert valor = 127 report "tb_forma_onda: cuadrada debe ser 127" severity error;
                         else
-                            assert m = -127 report "tb_forma_onda: cuadrada debe ser -127" severity error;
+                            assert valor = -127 report "tb_forma_onda: cuadrada debe ser -127" severity error;
                         end if;
                     when 1 =>
                         -- 3) triangular: contra la ideal (+-2) y sin saltos
-                        if k < 32768 then
-                            ideal := -127.0 + 254.0 * real(k) / 32767.0;
+                        if paso_fase < 32768 then
+                            valor_ideal := -127.0 + 254.0 * real(paso_fase) / 32767.0;
                         else
-                            ideal := 127.0 - 254.0 * real(k - 32768) / 32767.0;
+                            valor_ideal := 127.0 - 254.0 * real(paso_fase - 32768) / 32767.0;
                         end if;
-                        assert abs (real(m) - ideal) <= 2.0
+                        assert abs (real(valor) - valor_ideal) <= 2.0
                             report "tb_forma_onda: la triangular se aleja de la ideal" severity error;
-                        if k > 0 then
-                            assert abs (m - ant) <= 1
+                        if paso_fase > 0 then
+                            assert abs (valor - valor_previo) <= 1
                                 report "tb_forma_onda: la triangular tiene un salto" severity error;
-                            if k < 32768 then
-                                assert m >= ant report "tb_forma_onda: la triangular debe subir" severity error;
+                            if paso_fase < 32768 then
+                                assert valor >= valor_previo report "tb_forma_onda: la triangular debe subir" severity error;
                             else
-                                assert m <= ant report "tb_forma_onda: la triangular debe bajar" severity error;
+                                assert valor <= valor_previo report "tb_forma_onda: la triangular debe bajar" severity error;
                             end if;
                         end if;
                     when 2 =>
                         -- 4) sierra
-                        if k > 0 then
-                            if m < ant then
+                        if paso_fase > 0 then
+                            if valor < valor_previo then
                                 saltos := saltos + 1;
                             end if;
                         end if;
                     when others =>
                         -- 5) seno
-                        ideal := 127.0 * sin(2.0 * MATH_PI * real(k / 256) / 256.0);
-                        assert abs (real(m) - ideal) <= 1.0
+                        valor_ideal := 127.0 * sin(2.0 * MATH_PI * real(paso_fase / 256) / 256.0);
+                        assert abs (real(valor) - valor_ideal) <= 1.0
                             report "tb_forma_onda: el seno se aleja de la ideal" severity error;
                 end case;
-                ant := m;
+                valor_previo := valor;
             end loop;
-            if w = 2 then
+            if indice_forma = 2 then
                 assert saltos = 0
                     report "tb_forma_onda: la sierra debe ser creciente dentro del periodo" severity error;
-                assert mini = -127 and maxi = 127
+                assert minimo = -127 and maximo = 127
                     report "tb_forma_onda: la sierra debe ir de -127 a 127" severity error;
             end if;
-            if w = 1 or w = 3 then
-                assert mini = -127 and maxi = 127
+            if indice_forma = 1 or indice_forma = 3 then
+                assert minimo = -127 and maximo = 127
                     report "tb_forma_onda: picos de +-127 incorrectos" severity error;
             end if;
         end loop;

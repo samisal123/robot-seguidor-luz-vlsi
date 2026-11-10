@@ -42,36 +42,37 @@ end entity voz;
 architecture estructural of voz is
     type t_rom_inc is array (0 to 127) of std_logic_vector(23 downto 0);
 
-    function rom_inc return t_rom_inc is
-        constant T : t_tabla_inc := tabla_inc;
-        variable r : t_rom_inc;
+    -- Copia la tabla de incrementos de synth_pkg al formato de la ROM
+    function llenar_rom_inc return t_rom_inc is
+        constant TABLA_INC : t_tabla_inc := generar_tabla_inc;
+        variable tabla_rom : t_rom_inc;
     begin
-        for n in 0 to 127 loop
-            r(n) := std_logic_vector(to_unsigned(T(n), 24));
+        for numero_nota in 0 to 127 loop
+            tabla_rom(numero_nota) := std_logic_vector(to_unsigned(TABLA_INC(numero_nota), 24));
         end loop;
-        return r;
+        return tabla_rom;
     end function;
 
     -- ROM de incrementos en un bloque de memoria (plantilla de ROM
     -- de Quartus: arreglo constante leido en un proceso con reloj)
-    signal rom : t_rom_inc := rom_inc;
+    signal rom_incrementos : t_rom_inc := llenar_rom_inc;
     attribute romstyle : string;
-    attribute romstyle of rom : signal is "M4K";
+    attribute romstyle of rom_incrementos : signal is "M4K";
 
-    signal inc    : std_logic_vector(23 downto 0) := (others => '0');
-    signal fase   : std_logic_vector(23 downto 0);
-    signal onda   : std_logic_vector(7 downto 0);
-    signal env    : std_logic_vector(7 downto 0);
-    signal prod_c : signed(16 downto 0);
-    signal prod   : signed(16 downto 0) := (others => '0');
+    signal incremento   : std_logic_vector(23 downto 0) := (others => '0');   -- de la ROM al DDS
+    signal fase         : std_logic_vector(23 downto 0);                      -- del DDS a la forma de onda
+    signal onda         : std_logic_vector(7 downto 0);                       -- muestra sin envolvente
+    signal envolvente   : std_logic_vector(7 downto 0);                       -- nivel del ADSR, 0..255
+    signal producto_sig : signed(16 downto 0);                                -- onda * envolvente
+    signal producto     : signed(16 downto 0) := (others => '0');
 begin
 
     -- ROM de incrementos: el incremento sale un ciclo despues de la
     -- nota (el DDS solo lo usa en tick_fs)
-    process (clk)
+    leer_incremento : process (clk)
     begin
         if rising_edge(clk) then
-            inc <= rom(to_integer(unsigned(nota)));
+            incremento <= rom_incrementos(to_integer(unsigned(nota)));
         end if;
     end process;
 
@@ -80,7 +81,7 @@ begin
             clk     => clk,
             rst     => rst,
             tick_fs => tick_fs,
-            inc     => inc,
+            inc     => incremento,
             fase    => fase
         );
 
@@ -102,24 +103,24 @@ begin
             dec     => dec,
             sus     => sus,
             rel     => rel,
-            nivel   => env,
+            nivel   => envolvente,
             etapa   => open,
             activa  => activa
         );
 
     -- onda (con signo) por nivel (sin signo, se extiende con un 0),
     -- con el producto registrado
-    prod_c <= signed(onda) * signed('0' & env);
+    producto_sig <= signed(onda) * signed('0' & envolvente);
 
-    process (clk)
+    registrar_producto : process (clk)
     begin
         if rising_edge(clk) then
-            prod <= prod_c;
+            producto <= producto_sig;
         end if;
     end process;
 
-    -- |prod| < 2**15, asi que los bits 15..8 son prod / 256 con signo
-    muestra <= std_logic_vector(prod(15 downto 8));
-    nivel   <= env;
+    -- |producto| < 2**15, asi que los bits 15..8 son producto / 256 con signo
+    muestra <= std_logic_vector(producto(15 downto 8));
+    nivel   <= envolvente;
 
 end architecture estructural;

@@ -4,8 +4,8 @@
 -- Revisa:
 --   1) 3 x 4096 + 300 muestras al azar en todo el rango, con un
 --      tramo apagado a la mitad, contra un modelo:
---        d = y[n - 4096] (0 si la RAM aun no da la vuelta)
---        y = saturar(x + piso(d / 2), +-2032) si activo, si no y = x
+--        retardada = y[n - 4096] (0 si la RAM aun no da la vuelta)
+--        y = saturar(x + piso(retardada / 2), +-2032) si activo, si no y = x
 --      y y la bandera satura deben coincidir en cada muestra
 --   2) despues de un reset (la RAM sigue llena de lo anterior):
 --      impulsos de 1600 en n = 0 y -1000 en n = 100 regresan
@@ -62,21 +62,21 @@ begin
 
     estimulo : process
         type t_mem is array (0 to RETARDO - 1) of integer;
-        variable mem    : t_mem;
-        variable ptr    : natural;
-        variable lleno  : boolean;
-        variable lfsr   : unsigned(15 downto 0) := x"BEEF";
-        variable xv, d, s, e : integer;
-        variable sat    : std_logic;
-        variable yv     : integer;
-        variable satv   : std_logic;
-        variable n_sat  : natural := 0;
-        variable act    : std_logic;
+        variable modelo_retardo                     : t_mem;
+        variable puntero                            : natural;
+        variable retardo_lleno                      : boolean;
+        variable lfsr                               : unsigned(15 downto 0) := x"BEEF";
+        variable entrada, retardada, suma, esperado : integer;
+        variable satura_esperada                    : std_logic;
+        variable salida                             : integer;
+        variable satura_medida                      : std_logic;
+        variable n_sat                              : natural := 0;
+        variable activo_modelo                      : std_logic;
 
-        procedure muestra (xin : integer; a : std_logic; yout : out integer;
+        procedure muestra (entrada_dut : integer; a : std_logic; salida_dut : out integer;
                            sout : out std_logic) is
         begin
-            x          <= std_logic_vector(to_signed(xin, 12));
+            x          <= std_logic_vector(to_signed(entrada_dut, 12));
             activo     <= a;
             ent_valida <= '1';
             wait until rising_edge(clk);
@@ -89,7 +89,7 @@ begin
             wait until rising_edge(clk);
             wait for 1 ns;
             assert sal_valida = '1' report "sal_valida no llego a los 3 ciclos" severity error;
-            yout := to_integer(signed(y));
+            salida_dut := to_integer(signed(y));
             sout := satura;
             wait until rising_edge(clk);
             wait for 1 ns;
@@ -124,50 +124,50 @@ begin
         wait for 1 ns;
 
         -- 1) azar contra el modelo
-        ptr   := 0;
-        lleno := false;
+        puntero       := 0;
+        retardo_lleno := false;
         for n in 0 to 3 * RETARDO + 299 loop
             siguiente_azar;
-            xv := to_integer(signed(lfsr(11 downto 0)));
-            if xv > TOPE then xv := TOPE; end if;
-            if xv < -TOPE then xv := -TOPE; end if;
+            entrada := to_integer(signed(lfsr(11 downto 0)));
+            if entrada > TOPE then entrada := TOPE; end if;
+            if entrada < -TOPE then entrada := -TOPE; end if;
             if n >= 12000 and n < 13000 then
-                act := '0';
+                activo_modelo := '0';
             else
-                act := '1';
+                activo_modelo := '1';
             end if;
             -- modelo
-            if lleno then
-                d := mem(ptr);
+            if retardo_lleno then
+                retardada := modelo_retardo(puntero);
             else
-                d := 0;
+                retardada := 0;
             end if;
-            if act = '1' then
-                s := xv + piso_div(d, 2);
-                if s > TOPE then
-                    e := TOPE;  sat := '1';
-                elsif s < -TOPE then
-                    e := -TOPE; sat := '1';
+            if activo_modelo = '1' then
+                suma := entrada + piso_div(retardada, 2);
+                if suma > TOPE then
+                    esperado := TOPE;  satura_esperada := '1';
+                elsif suma < -TOPE then
+                    esperado := -TOPE; satura_esperada := '1';
                 else
-                    e := s;     sat := '0';
+                    esperado := suma;     satura_esperada := '0';
                 end if;
             else
-                e := xv; sat := '0';
+                esperado := entrada; satura_esperada := '0';
             end if;
-            mem(ptr) := e;
-            if ptr = RETARDO - 1 then
-                ptr := 0; lleno := true;
+            modelo_retardo(puntero) := esperado;
+            if puntero = RETARDO - 1 then
+                puntero := 0; retardo_lleno := true;
             else
-                ptr := ptr + 1;
+                puntero := puntero + 1;
             end if;
             -- DUT
-            muestra(xv, act, yv, satv);
-            assert yv = e
-                report "muestra " & integer'image(n) & ": y = " & integer'image(yv) &
-                       ", se esperaba " & integer'image(e) severity error;
-            assert satv = sat
+            muestra(entrada, activo_modelo, salida, satura_medida);
+            assert salida = esperado
+                report "muestra " & integer'image(n) & ": y = " & integer'image(salida) &
+                       ", se esperaba " & integer'image(esperado) severity error;
+            assert satura_medida = satura_esperada
                 report "muestra " & integer'image(n) & ": satura incorrecta" severity error;
-            if sat = '1' then
+            if satura_esperada = '1' then
                 n_sat := n_sat + 1;
             end if;
         end loop;
@@ -182,17 +182,17 @@ begin
         wait for 1 ns;
         for n in 0 to 3 * RETARDO + 199 loop
             if n = 0 then
-                xv := 1600;
+                entrada := 1600;
             elsif n = 100 then
-                xv := -1000;
+                entrada := -1000;
             else
-                xv := 0;
+                entrada := 0;
             end if;
-            muestra(xv, '1', yv, satv);
-            assert yv = esperado_impulso(n)
-                report "impulso: y(" & integer'image(n) & ") = " & integer'image(yv) &
+            muestra(entrada, '1', salida, satura_medida);
+            assert salida = esperado_impulso(n)
+                report "impulso: y(" & integer'image(n) & ") = " & integer'image(salida) &
                        ", se esperaba " & integer'image(esperado_impulso(n)) severity error;
-            assert satv = '0' report "impulso: satura no debe activarse" severity error;
+            assert satura_medida = '0' report "impulso: satura no debe activarse" severity error;
         end loop;
 
         report "tb_eco: OK";

@@ -30,11 +30,11 @@ architecture sim of tb_adsr is
     constant T_CLK : time := 20 ns;
     constant FS    : real := 48828.125;
 
-    constant E_REPOSO  : std_logic_vector(2 downto 0) := "000";
-    constant E_ATAQUE  : std_logic_vector(2 downto 0) := "001";
-    constant E_DECAE   : std_logic_vector(2 downto 0) := "010";
-    constant E_SOSTIE  : std_logic_vector(2 downto 0) := "011";
-    constant E_LIBERA  : std_logic_vector(2 downto 0) := "100";
+    constant E_REPOSO : std_logic_vector(2 downto 0) := "000";
+    constant E_ATAQUE : std_logic_vector(2 downto 0) := "001";
+    constant E_DECAE  : std_logic_vector(2 downto 0) := "010";
+    constant E_SOSTIE : std_logic_vector(2 downto 0) := "011";
+    constant E_LIBERA : std_logic_vector(2 downto 0) := "100";
 
     signal clk     : std_logic := '0';
     signal rst     : std_logic := '1';
@@ -59,7 +59,7 @@ begin
 
     clk <= not clk after T_CLK / 2 when not fin;
 
-    process (clk)
+    generar_tick_fs : process (clk)
     begin
         if rising_edge(clk) then
             tick_fs <= not tick_fs;     -- una muestra cada 2 ciclos
@@ -82,9 +82,9 @@ begin
         );
 
     estimulo : process
-        variable n   : natural;
-        variable niv : integer;
-        variable ant : integer;
+        variable muestras_medidas : natural;
+        variable nivel_medido     : integer;
+        variable nivel_previo     : integer;
 
         -- espera una muestra (el ciclo siguiente a un tick)
         procedure muestra is
@@ -94,25 +94,25 @@ begin
         end procedure;
 
         -- cuenta muestras hasta que la etapa sea e; revisa que el
-        -- nivel solo suba (dir = 1), solo baje (dir = -1) o nada (0)
-        procedure cuenta_hasta (e : std_logic_vector(2 downto 0); dir : integer;
+        -- nivel solo suba (sentido = 1), solo baje (sentido = -1) o nada (0)
+        procedure cuenta_hasta (etapa_meta : std_logic_vector(2 downto 0); sentido : integer;
                                 tope : natural; cuenta : out natural) is
             variable c : natural := 0;
             variable a : integer := to_integer(unsigned(nivel));
             variable v : integer;
         begin
-            while etapa /= e and c < tope loop
+            while etapa /= etapa_meta and c < tope loop
                 muestra;
                 c := c + 1;
                 v := to_integer(unsigned(nivel));
-                if dir = 1 then
+                if sentido = 1 then
                     assert v >= a report "tb_adsr: el nivel debia subir" severity error;
-                elsif dir = -1 then
+                elsif sentido = -1 then
                     assert v <= a report "tb_adsr: el nivel debia bajar" severity error;
                 end if;
                 a := v;
             end loop;
-            assert etapa = e report "tb_adsr: no se llego a la etapa esperada" severity error;
+            assert etapa = etapa_meta report "tb_adsr: no se llego a la etapa esperada" severity error;
             cuenta := c;
         end procedure;
 
@@ -149,8 +149,8 @@ begin
             atk  <= std_logic_vector(to_unsigned(a, 2));
             muestra;
             gate <= '1';
-            cuenta_hasta(E_DECAE, 1, 100000, n);
-            revisa_tiempo(n, T_ATK(a), "attack " & integer'image(a));
+            cuenta_hasta(E_DECAE, 1, 100000, muestras_medidas);
+            revisa_tiempo(muestras_medidas, T_ATK(a), "attack " & integer'image(a));
             assert to_integer(unsigned(nivel)) = 255
                 report "tb_adsr: el attack debe llegar a 255" severity error;
             a_reposo;
@@ -158,21 +158,21 @@ begin
 
         -- 2) decay hasta cada sustain
         atk <= "00";
-        for d in 0 to 3 loop
-            for s in 0 to 3 loop
-                dec <= std_logic_vector(to_unsigned(d, 2));
-                sus <= std_logic_vector(to_unsigned(s, 2));
+        for indice_decay in 0 to 3 loop
+            for indice_sustain in 0 to 3 loop
+                dec <= std_logic_vector(to_unsigned(indice_decay, 2));
+                sus <= std_logic_vector(to_unsigned(indice_sustain, 2));
                 muestra;
                 gate <= '1';
-                cuenta_hasta(E_DECAE, 1, 100000, n);
-                cuenta_hasta(E_SOSTIE, -1, 100000, n);
-                revisa_tiempo(n, T_DEC(d) * real(255 - NIV_SUS(s)) / 255.0,
-                              "decay " & integer'image(d) & " a sustain " & integer'image(s));
+                cuenta_hasta(E_DECAE, 1, 100000, muestras_medidas);
+                cuenta_hasta(E_SOSTIE, -1, 100000, muestras_medidas);
+                revisa_tiempo(muestras_medidas, T_DEC(indice_decay) * real(255 - NIV_SUS(indice_sustain)) / 255.0,
+                              "decay " & integer'image(indice_decay) & " a sustain " & integer'image(indice_sustain));
                 for i in 1 to 200 loop
                     muestra;
-                    niv := to_integer(unsigned(nivel));
-                    assert abs (niv - NIV_SUS(s)) <= 1 and etapa = E_SOSTIE
-                        report "tb_adsr: el sustain no se mantiene en " & integer'image(NIV_SUS(s))
+                    nivel_medido := to_integer(unsigned(nivel));
+                    assert abs (nivel_medido - NIV_SUS(indice_sustain)) <= 1 and etapa = E_SOSTIE
+                        report "tb_adsr: el sustain no se mantiene en " & integer'image(NIV_SUS(indice_sustain))
                         severity error;
                 end loop;
                 a_reposo;
@@ -181,17 +181,17 @@ begin
 
         -- 3) release desde 255
         sus <= "11";
-        for r in 0 to 3 loop
-            rel <= std_logic_vector(to_unsigned(r, 2));
+        for indice_release in 0 to 3 loop
+            rel <= std_logic_vector(to_unsigned(indice_release, 2));
             muestra;
             gate <= '1';
-            cuenta_hasta(E_SOSTIE, 0, 100000, n);
+            cuenta_hasta(E_SOSTIE, 0, 100000, muestras_medidas);
             for i in 1 to 10 loop
                 muestra;
             end loop;
             gate <= '0';
-            cuenta_hasta(E_REPOSO, -1, 200000, n);
-            revisa_tiempo(n, T_REL(r), "release " & integer'image(r));
+            cuenta_hasta(E_REPOSO, -1, 200000, muestras_medidas);
+            revisa_tiempo(muestras_medidas, T_REL(indice_release), "release " & integer'image(indice_release));
             muestra;
             assert unsigned(nivel) = 0 and activa = '0'
                 report "tb_adsr: tras el release el nivel debe ser 0 y activa 0" severity error;
@@ -206,13 +206,13 @@ begin
             muestra;
         end loop;
         assert etapa = E_ATAQUE report "tb_adsr: debe seguir en attack" severity error;
-        niv := to_integer(unsigned(nivel));
-        assert niv > 20 and niv < 50 report "tb_adsr: nivel a mitad del attack fuera de lo esperado" severity error;
+        nivel_medido := to_integer(unsigned(nivel));
+        assert nivel_medido > 20 and nivel_medido < 50 report "tb_adsr: nivel a mitad del attack fuera de lo esperado" severity error;
         gate <= '0';
         muestra;
         muestra;
         assert etapa = E_LIBERA report "tb_adsr: al soltar en attack debe liberar" severity error;
-        assert to_integer(unsigned(nivel)) <= niv and to_integer(unsigned(nivel)) >= niv - 1
+        assert to_integer(unsigned(nivel)) <= nivel_medido and to_integer(unsigned(nivel)) >= nivel_medido - 1
             report "tb_adsr: la liberacion debe empezar desde el nivel actual" severity error;
         a_reposo;
 
@@ -222,24 +222,24 @@ begin
         sus <= "11";
         muestra;
         gate <= '1';
-        cuenta_hasta(E_SOSTIE, 0, 100000, n);
+        cuenta_hasta(E_SOSTIE, 0, 100000, muestras_medidas);
         gate <= '0';
         for i in 1 to 20000 loop
             muestra;
         end loop;
         assert etapa = E_LIBERA report "tb_adsr: debe estar liberando" severity error;
-        niv := to_integer(unsigned(nivel));
+        nivel_medido := to_integer(unsigned(nivel));
         gate <= '1';
-        ant := niv;
+        nivel_previo := nivel_medido;
         for i in 1 to 100 loop
             muestra;
-            assert to_integer(unsigned(nivel)) >= ant - 1
+            assert to_integer(unsigned(nivel)) >= nivel_previo - 1
                 report "tb_adsr: al reatacar el nivel no debe caer" severity error;
-            ant := to_integer(unsigned(nivel));
+            nivel_previo := to_integer(unsigned(nivel));
         end loop;
-        assert etapa = E_ATAQUE and ant > niv
+        assert etapa = E_ATAQUE and nivel_previo > nivel_medido
             report "tb_adsr: debe atacar desde el nivel de la liberacion" severity error;
-        cuenta_hasta(E_SOSTIE, 1, 100000, n);
+        cuenta_hasta(E_SOSTIE, 1, 100000, muestras_medidas);
 
         -- 6) cambiar el sustain en operacion: 255 -> 64 -> 192
         dec <= "01";
@@ -247,12 +247,12 @@ begin
         for i in 1 to 3 loop
             muestra;
         end loop;
-        ant := 255;
+        nivel_previo := 255;
         for i in 1 to 20000 loop
             muestra;
-            assert to_integer(unsigned(nivel)) <= ant and ant - to_integer(unsigned(nivel)) <= 1
+            assert to_integer(unsigned(nivel)) <= nivel_previo and nivel_previo - to_integer(unsigned(nivel)) <= 1
                 report "tb_adsr: el sustain debe bajar sin saltos" severity error;
-            ant := to_integer(unsigned(nivel));
+            nivel_previo := to_integer(unsigned(nivel));
             assert etapa = E_SOSTIE report "tb_adsr: debe seguir sostenido" severity error;
         end loop;
         assert abs (to_integer(unsigned(nivel)) - 64) <= 1
@@ -263,9 +263,9 @@ begin
         end loop;
         for i in 1 to 20000 loop
             muestra;
-            assert to_integer(unsigned(nivel)) >= ant and to_integer(unsigned(nivel)) - ant <= 1
+            assert to_integer(unsigned(nivel)) >= nivel_previo and to_integer(unsigned(nivel)) - nivel_previo <= 1
                 report "tb_adsr: el sustain debe subir sin saltos" severity error;
-            ant := to_integer(unsigned(nivel));
+            nivel_previo := to_integer(unsigned(nivel));
         end loop;
         assert abs (to_integer(unsigned(nivel)) - 192) <= 1
             report "tb_adsr: el nuevo sustain debe ser 192" severity error;

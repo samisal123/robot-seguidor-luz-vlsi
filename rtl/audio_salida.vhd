@@ -52,21 +52,33 @@ end entity audio_salida;
 architecture estructural of audio_salida is
     constant CLIP_MS : natural := 100;
 
-    signal act_tre, act_eco : std_logic;
-    signal mez, tre, eco_y, vol_y : std_logic_vector(11 downto 0);
-    signal v_mez, v_tre, v_eco, v_vol : std_logic;
-    signal sat_mez, sat_eco : std_logic;
-    signal clic : std_logic_vector(7 downto 0);
+    -- efectos encendidos segun el selector
+    signal activa_tremolo, activa_eco : std_logic;
 
-    signal muestra   : signed(7 downto 0) := (others => '0');
-    signal muestra_v : std_logic_vector(7 downto 0);
-    signal s_nivel   : unsigned(7 downto 0) := (others => '0');
-    signal clip_cnt  : natural range 0 to CLIP_MS := 0;
+    -- muestra de 12 bits a la salida de cada etapa, con su pulso de
+    -- valida y, donde aplica, el aviso de saturacion
+    signal muestra_mezcla, muestra_tremolo : std_logic_vector(11 downto 0);
+    signal muestra_eco, muestra_volumen    : std_logic_vector(11 downto 0);
+    signal valida_mezcla, valida_tremolo   : std_logic;
+    signal valida_eco, valida_volumen      : std_logic;
+    signal satura_mezcla, satura_eco       : std_logic;
+
+    -- clic del metronomo, 8 bits con signo
+    signal muestra_clic : std_logic_vector(7 downto 0);
+
+    -- etapa final
+
+    signal muestra_final        : signed(7 downto 0) := (others => '0');
+    signal muestra_final_vector : std_logic_vector(7 downto 0);
+    signal nivel_final          : unsigned(7 downto 0) := (others => '0');
+    signal contador_clip        : natural range 0 to CLIP_MS := 0;
 begin
 
-    act_tre <= '1' when efecto = E_TREMOLO or efecto = E_AMBOS else '0';
-    act_eco <= '1' when efecto = E_ECO or efecto = E_AMBOS else '0';
+    activa_tremolo <= '1' when efecto = E_TREMOLO or efecto = E_AMBOS else '0';
+    activa_eco     <= '1' when efecto = E_ECO or efecto = E_AMBOS else '0';
 
+    -- Cadena de audio: cada etapa avisa con su pulso de valida que
+    -- la siguiente ya puede tomar la muestra
     u_mez : entity work.mezclador
         port map (
             clk        => clk,
@@ -75,20 +87,20 @@ begin
             voz0       => voz0,
             voz1       => voz1,
             voz2       => voz2,
-            mezcla     => mez,
-            sal_valida => v_mez,
-            satura     => sat_mez
+            mezcla     => muestra_mezcla,
+            sal_valida => valida_mezcla,
+            satura     => satura_mezcla
         );
 
     u_tre : entity work.tremolo
         port map (
             clk        => clk,
             rst        => rst,
-            activo     => act_tre,
-            ent_valida => v_mez,
-            x          => mez,
-            y          => tre,
-            sal_valida => v_tre
+            activo     => activa_tremolo,
+            ent_valida => valida_mezcla,
+            x          => muestra_mezcla,
+            y          => muestra_tremolo,
+            sal_valida => valida_tremolo
         );
 
     u_eco : entity work.eco
@@ -96,23 +108,23 @@ begin
         port map (
             clk        => clk,
             rst        => rst,
-            activo     => act_eco,
-            ent_valida => v_tre,
-            x          => tre,
-            y          => eco_y,
-            sal_valida => v_eco,
-            satura     => sat_eco
+            activo     => activa_eco,
+            ent_valida => valida_tremolo,
+            x          => muestra_tremolo,
+            y          => muestra_eco,
+            sal_valida => valida_eco,
+            satura     => satura_eco
         );
 
     u_vol : entity work.volumen
         port map (
             clk        => clk,
             rst        => rst,
-            ent_valida => v_eco,
-            x          => eco_y,
+            ent_valida => valida_eco,
+            x          => muestra_eco,
             vol        => volumen,
-            y          => vol_y,
-            sal_valida => v_vol
+            y          => muestra_volumen,
+            sal_valida => valida_volumen
         );
 
     u_met : entity work.metronomo
@@ -125,48 +137,53 @@ begin
             tempo    => tempo,
             beat     => beat,
             acento   => acento,
-            clic     => clic
+            clic     => muestra_clic
         );
 
-    -- Etapa final: a 8 bits, suma del clic, saturacion, nivel y clip
-    process (clk)
-        variable f       : integer range -256 to 256;
-        variable fsat    : integer range -127 to 127;
-        variable sat_fin : boolean;
+    -- Etapa final. Con cada muestra del volumen:
+    --   1) la baja a 8 bits (entre 16) y le suma el clic,
+    --   2) satura el resultado a +-127,
+    --   3) guarda la muestra para el PWM y su valor absoluto como nivel.
+    -- Ademas sostiene clip mientras haya saturaciones recientes.
+    combinar_y_saturar : process (clk)
+        variable suma_final    : integer range -256 to 256;
+        variable suma_saturada : integer range -127 to 127;
+        variable satura_final  : boolean;
     begin
         if rising_edge(clk) then
             if rst = '1' then
-                muestra  <= (others => '0');
-                s_nivel  <= (others => '0');
-                clip_cnt <= 0;
+                muestra_final <= (others => '0');
+                nivel_final   <= (others => '0');
+                contador_clip <= 0;
             else
-                sat_fin := false;
-                if v_vol = '1' then
-                    f := to_integer(shift_right(signed(vol_y), 4)) +
-                         to_integer(signed(clic));
-                    if f > 127 then
-                        fsat    := 127;
-                        sat_fin := true;
-                    elsif f < -127 then
-                        fsat    := -127;
-                        sat_fin := true;
+                satura_final := false;
+                if valida_volumen = '1' then
+                    suma_final := to_integer(shift_right(signed(muestra_volumen), 4)) +
+                                  to_integer(signed(muestra_clic));
+                    if suma_final > 127 then
+                        suma_saturada := 127;
+                        satura_final  := true;
+                    elsif suma_final < -127 then
+                        suma_saturada := -127;
+                        satura_final  := true;
                     else
-                        fsat := f;
+                        suma_saturada := suma_final;
                     end if;
-                    muestra <= to_signed(fsat, 8);
-                    if fsat < 0 then
-                        s_nivel <= to_unsigned(-fsat, 8);
+                    muestra_final <= to_signed(suma_saturada, 8);
+                    if suma_saturada < 0 then
+                        nivel_final <= to_unsigned(-suma_saturada, 8);
                     else
-                        s_nivel <= to_unsigned(fsat, 8);
+                        nivel_final <= to_unsigned(suma_saturada, 8);
                     end if;
                 end if;
 
-                -- clip se sostiene CLIP_MS ms despues de la ultima saturacion
-                if (v_mez = '1' and sat_mez = '1') or
-                   (v_eco = '1' and sat_eco = '1') or sat_fin then
-                    clip_cnt <= CLIP_MS;
-                elsif tick_1ms = '1' and clip_cnt /= 0 then
-                    clip_cnt <= clip_cnt - 1;
+                -- cualquier saturacion recarga el contador; clip baja
+                -- CLIP_MS ms despues de la ultima
+                if (valida_mezcla = '1' and satura_mezcla = '1') or
+                   (valida_eco = '1' and satura_eco = '1') or satura_final then
+                    contador_clip <= CLIP_MS;
+                elsif tick_1ms = '1' and contador_clip /= 0 then
+                    contador_clip <= contador_clip - 1;
                 end if;
             end if;
         end if;
@@ -176,12 +193,12 @@ begin
         port map (
             clk     => clk,
             rst     => rst,
-            muestra => muestra_v,
+            muestra => muestra_final_vector,
             pwm     => pwm
         );
 
-    muestra_v <= std_logic_vector(muestra);
-    clip      <= '1' when clip_cnt /= 0 else '0';
-    nivel     <= std_logic_vector(s_nivel);
+    muestra_final_vector <= std_logic_vector(muestra_final);
+    clip                 <= '1' when contador_clip /= 0 else '0';
+    nivel                <= std_logic_vector(nivel_final);
 
 end architecture estructural;

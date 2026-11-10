@@ -13,7 +13,7 @@
 --        b) una voz en reposo (activa = '0'),
 --        c) cualquier voz libre (corta una liberacion).
 --      Se asigna una nota por ciclo; un acorde de 3 notas queda
---      repartido en 3 ciclos (60 ns).
+--      repartido en 3 ciclos (120 ns).
 -- Como hay 3 voces y a lo mas 3 notas, siempre hay voz libre
 -- para cada nota pedida.
 -- ============================================================
@@ -38,101 +38,110 @@ architecture rtl of gestor_voces is
 
     constant VACIA : t_nota := (others => '0');
 
-    -- estado registrado y siguiente estado
-    signal nv, nv_sig : t_notas := (others => VACIA);
-    signal gt, gt_sig : std_logic_vector(2 downto 0) := (others => '0');
+    -- nota y gate de cada voz: el valor registrado y el que se
+    -- calcula para el siguiente ciclo
+    signal nota_voz, nota_voz_siguiente : t_notas := (others => VACIA);
+    signal gate_voz, gate_voz_siguiente : std_logic_vector(2 downto 0) := (others => '0');
 
-    function pedida (c : std_logic_vector(20 downto 0); i : natural) return t_nota is
+    -- Extrae la nota pedida numero indice_pedida (0 a 2) del bus
+    function leer_pedida (notas : std_logic_vector(20 downto 0); indice_pedida : natural) return t_nota is
     begin
-        return c(7 * i + 6 downto 7 * i);
+        return notas(7 * indice_pedida + 6 downto 7 * indice_pedida);
     end function;
 begin
 
-    -- siguiente estado (combinacional)
-    process (conjunto, activas, nv, gt)
-        variable g       : std_logic_vector(2 downto 0);
-        variable n       : t_notas;
-        variable esta    : boolean;
-        variable h       : t_nota;
-        variable elegida : integer range -1 to 2;
-        variable listo   : boolean;
+    -- Siguiente estado (combinacional). Parte de lo registrado y lo
+    -- corrige en dos pasos; el resultado se registra en el siguiente
+    -- flanco.
+    asignar_voces : process (conjunto, activas, nota_voz, gate_voz)
+        variable gates_nuevos : std_logic_vector(2 downto 0);
+        variable notas_nuevas : t_notas;
+        variable encontrada   : boolean;   -- resultado de cada busqueda
+        variable nota_pedida  : t_nota;
+        variable elegida      : integer range -1 to 2;
+        variable ya_asigno    : boolean;   -- solo una nota nueva por ciclo
     begin
-        g := gt;
-        n := nv;
+        gates_nuevos := gate_voz;
+        notas_nuevas := nota_voz;
 
-        -- 1) soltar las voces cuya nota ya no se pide
-        for v in 0 to 2 loop
-            esta := false;
-            for i in 0 to 2 loop
-                if pedida(conjunto, i) /= VACIA and pedida(conjunto, i) = nv(v) then
-                    esta := true;
+        -- 1) Baja el gate de cada voz cuya nota ya no esta entre las
+        --    pedidas; la voz conserva la nota para su liberacion
+        for indice_voz in 0 to 2 loop
+            encontrada := false;
+            for indice_pedida in 0 to 2 loop
+                if leer_pedida(conjunto, indice_pedida) /= VACIA and
+                   leer_pedida(conjunto, indice_pedida) = nota_voz(indice_voz) then
+                    encontrada := true;
                 end if;
             end loop;
-            if not esta then
-                g(v) := '0';
+            if not encontrada then
+                gates_nuevos(indice_voz) := '0';
             end if;
         end loop;
 
-        -- 2) dar voz a la primera nota pedida que no tenga
-        listo := false;
-        for i in 0 to 2 loop
-            h := pedida(conjunto, i);
-            if h /= VACIA and not listo then
-                esta := false;
-                for v in 0 to 2 loop
-                    if g(v) = '1' and nv(v) = h then
-                        esta := true;
+        -- 2) Toma la primera nota pedida que no tenga voz sonando y
+        --    elige una voz libre para ella
+        ya_asigno := false;
+        for indice_pedida in 0 to 2 loop
+            nota_pedida := leer_pedida(conjunto, indice_pedida);
+            if nota_pedida /= VACIA and not ya_asigno then
+                encontrada := false;
+                for indice_voz in 0 to 2 loop
+                    if gates_nuevos(indice_voz) = '1' and nota_voz(indice_voz) = nota_pedida then
+                        encontrada := true;
                     end if;
                 end loop;
-                if not esta then
-                    -- preferencias de menor a mayor; la ultima que
-                    -- se cumple gana, y en cada una gana la voz 0
+                if not encontrada then
+                    -- Las tres busquedas van de la preferencia menor a
+                    -- la mayor: la ultima que encuentra voz es la que
+                    -- queda. Cada busqueda corre de la voz 2 a la 0, asi
+                    -- que entre voces empatadas gana la de numero menor.
                     elegida := -1;
-                    for v in 2 downto 0 loop
-                        if g(v) = '0' then
-                            elegida := v;               -- c) libre
+                    for indice_voz in 2 downto 0 loop
+                        if gates_nuevos(indice_voz) = '0' then
+                            elegida := indice_voz;   -- c) cualquier voz libre
                         end if;
                     end loop;
-                    for v in 2 downto 0 loop
-                        if g(v) = '0' and activas(v) = '0' then
-                            elegida := v;               -- b) en reposo
+                    for indice_voz in 2 downto 0 loop
+                        if gates_nuevos(indice_voz) = '0' and activas(indice_voz) = '0' then
+                            elegida := indice_voz;   -- b) libre y en reposo
                         end if;
                     end loop;
-                    for v in 2 downto 0 loop
-                        if g(v) = '0' and nv(v) = h then
-                            elegida := v;               -- a) misma nota
+                    for indice_voz in 2 downto 0 loop
+                        if gates_nuevos(indice_voz) = '0' and nota_voz(indice_voz) = nota_pedida then
+                            elegida := indice_voz;   -- a) libre y con la misma nota
                         end if;
                     end loop;
                     if elegida >= 0 then
-                        n(elegida) := h;
-                        g(elegida) := '1';
+                        notas_nuevas(elegida) := nota_pedida;
+                        gates_nuevos(elegida) := '1';
                     end if;
-                    listo := true;
+                    ya_asigno := true;
                 end if;
             end if;
         end loop;
 
-        nv_sig <= n;
-        gt_sig <= g;
+        nota_voz_siguiente <= notas_nuevas;
+        gate_voz_siguiente <= gates_nuevos;
     end process;
 
-    -- registros
-    process (clk)
+    -- Registros del estado
+    registrar_voces : process (clk)
     begin
         if rising_edge(clk) then
             if rst = '1' then
-                nv <= (others => VACIA);
-                gt <= (others => '0');
+                nota_voz <= (others => VACIA);
+                gate_voz <= (others => '0');
             else
-                nv <= nv_sig;
-                gt <= gt_sig;
+                nota_voz <= nota_voz_siguiente;
+                gate_voz <= gate_voz_siguiente;
             end if;
         end if;
     end process;
 
-    salida : for v in 0 to 2 generate
-        notas_v(7 * v + 6 downto 7 * v) <= nv(v);
+    salida : for indice_voz in 0 to 2 generate
+        notas_v(7 * indice_voz + 6 downto 7 * indice_voz) <= nota_voz(indice_voz);
     end generate;
-    gates <= gt;
+    gates <= gate_voz;
 
 end architecture rtl;

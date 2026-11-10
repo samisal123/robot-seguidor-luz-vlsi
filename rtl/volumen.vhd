@@ -25,34 +25,36 @@ entity volumen is
 end entity volumen;
 
 architecture rtl of volumen is
-    signal s_y   : signed(11 downto 0) := (others => '0');
-    signal s_val : std_logic := '0';
+    signal salida_reg : signed(11 downto 0) := (others => '0');
+    signal valida_reg : std_logic := '0';
 begin
 
-    process (clk)
-        variable xs : signed(14 downto 0);
-        variable p  : signed(14 downto 0);
+    -- Multiplica por el volumen (0 a 4) con corrimientos y una suma,
+    -- y divide entre 4 con un corrimiento aritmetico
+    escalar_volumen : process (clk)
+        variable muestra_ext : signed(14 downto 0);
+        variable producto    : signed(14 downto 0);
     begin
         if rising_edge(clk) then
-            s_val <= '0';
+            valida_reg <= '0';
             if rst = '1' then
-                s_y <= (others => '0');
+                salida_reg <= (others => '0');
             elsif ent_valida = '1' then
-                xs := resize(signed(x), 15);
+                muestra_ext := resize(signed(x), 15);
                 case vol is
-                    when "000"  => p := (others => '0');            -- 0
-                    when "001"  => p := xs;                         -- x
-                    when "010"  => p := shift_left(xs, 1);          -- 2x
-                    when "011"  => p := xs + shift_left(xs, 1);     -- 3x
-                    when others => p := shift_left(xs, 2);          -- 4x
+                    when "000"  => producto := (others => '0');            -- 0
+                    when "001"  => producto := muestra_ext;                         -- x
+                    when "010"  => producto := shift_left(muestra_ext, 1);          -- 2x
+                    when "011"  => producto := muestra_ext + shift_left(muestra_ext, 1);     -- 3x
+                    when others => producto := shift_left(muestra_ext, 2);          -- 4x
                 end case;
-                s_y   <= resize(shift_right(p, 2), 12);
-                s_val <= '1';
+                salida_reg <= resize(shift_right(producto, 2), 12);
+                valida_reg <= '1';
             end if;
         end if;
     end process;
 
-    y          <= std_logic_vector(s_y);
-    sal_valida <= s_val;
+    y          <= std_logic_vector(salida_reg);
+    sal_valida <= valida_reg;
 
 end architecture rtl;
