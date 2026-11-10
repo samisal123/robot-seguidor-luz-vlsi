@@ -25,7 +25,7 @@ Características de nivel implementadas: polifonía de tres voces, efectos digit
 | Carpeta | Contenido |
 |---|---|
 | `rtl/` | VHDL sintetizable (VHDL-93), un módulo por archivo |
-| `quartus/` | Scripts que crean y compilan el proyecto, diagrama de bloques del nivel superior (`sintetizador.bdf`), símbolos, PLL (`ip/`), pines y restricciones de tiempo |
+| `quartus/` | Scripts que crean y compilan el proyecto, diagrama de bloques del nivel superior (`sintetizador.bdf`), símbolos, PLL (`ip/`), pines, restricciones de tiempo y reportes de la compilación (`reportes/`) |
 
 ## Cómo reproducir
 
