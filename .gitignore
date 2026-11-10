@@ -30,4 +30,5 @@ sim/*.ghw
 Thumbs.db
 
 quartus/mod/
+quartus/estimacion/
 
