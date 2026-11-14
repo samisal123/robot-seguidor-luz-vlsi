@@ -1,6 +1,6 @@
 # Sintetizador musical digital en FPGA
 
-Proyecto final de Diseño Digital VLSI (Facultad de Ingeniería, UNAM). Un sintetizador que se toca con dos teclados matriciales, genera las notas por síntesis digital directa (DDS) con envolvente ADSR, graba y reproduce secuencias, tiene metrónomo y suena por una bocina. Toda la lógica está en VHDL sobre una FPGA Cyclone II (tarjeta mínima EP2C5T144); afuera solo hay un filtro RC, un potenciómetro, un amplificador PAM8403 y la bocina.
+Proyecto final de Diseño Digital VLSI (Facultad de Ingeniería, UNAM). Un sintetizador que se toca con dos teclados matriciales, genera las notas por síntesis digital directa (DDS) con envolvente ADSR, graba y reproduce secuencias, tiene metrónomo y suena por una bocina. Toda la lógica está en VHDL sobre una FPGA Cyclone II (tarjeta mínima EP2C5T144); afuera solo hay un filtro RC, un módulo amplificador PAM8403 y la bocina.
 
 ## Qué hace
 
