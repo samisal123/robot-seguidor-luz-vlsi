@@ -1,81 +1,268 @@
-% ============================================================
+% ===========================================================================
 % primer_avance.tex
 % Primer avance del proyecto final (sintetizador musical).
-% Solo diagramas de bloques, capturas de Quartus II 13.0 SP1 y
-% salidas reales de los reportes y del programador.
-% Compilar desde esta carpeta:  latexmk -pdf primer_avance.tex
-% ============================================================
-\documentclass[11pt]{article}
+% Esquematicos del circuito en circuitikz, capturas de Quartus II
+% 13.0 SP1 y salidas reales de los reportes y del programador.
+% Compilar desde esta carpeta (dos veces, por el indice):
+%   pdflatex primer_avance.tex
+% ===========================================================================
+\documentclass[12pt]{article}
+
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[spanish,es-noquoting]{babel}
 \usepackage{lmodern}
-\usepackage[a4paper,landscape,margin=1.6cm]{geometry}
+\usepackage[spanish,es-nodecimaldot,es-noshorthands,es-noquoting,es-tabla]{babel}
+\usepackage{microtype}
+\usepackage{textcomp}
+
 \usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{array}
+\usepackage{tabularx}
 \usepackage{booktabs}
-\usepackage{float}
-\usepackage{caption}
-\usepackage{listings}
-\usepackage{xcolor}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\usepackage[most]{tcolorbox}
+\usepackage{titlesec}
 \usepackage{fancyhdr}
+\usepackage{float}
+\usepackage{needspace}
+\usepackage{amsmath,amssymb}
+\usepackage{listings}
+\usepackage[american]{circuitikz}
+
+\usepackage[titles]{tocloft}
+\setlength{\cftsecnumwidth}{2em}
+\setlength{\cftsubsecnumwidth}{2.8em}
+\usepackage{caption}
+\captionsetup{justification=centering}
+\usepackage{xurl}
 \usepackage[hidelinks]{hyperref}
 
-\graphicspath{{../../capturas/}}
-\captionsetup{font=small,labelfont=bf}
-\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,breaklines=true,
-        frame=single,backgroundcolor=\color{gray!8}}
-
-% ---- datos de la portada ----
-\newcommand{\integrantes}{%
-  Andrés Basilio Illescas\\
-}
+% -- Datos del curso y del trabajo -------------------------------------------
+\newcommand{\Materia}{Laboratorio de Diseño Digital VLSI}
+\newcommand{\Semestre}{2027-1}
+\newcommand{\Profesor}{Ing. Karol Joshua Martínez Rosete}
+\newcommand{\Grupo}{3}
+\newcommand{\FechaEntrega}{14 de noviembre de 2026}
+\newcommand{\TituloTrabajo}{Proyecto final: sintetizador musical}
+\newcommand{\SubtituloTrabajo}{Primer avance}
 \newcommand{\repo}{https://github.com/samisal123/robot-seguidor-luz-vlsi}
+% ---------------------------------------------------------------------------
+
+\definecolor{grisclaro}{gray}{0.955}
+\definecolor{grismedio}{gray}{0.88}
+\definecolor{grisborde}{gray}{0.70}
+
+\geometry{a4paper, top=3.0cm, bottom=2.6cm, left=2.8cm, right=2.8cm,
+headheight=15pt, headsep=0.7cm, footskip=1.1cm}
+\setstretch{1.15}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.75}
 
 \pagestyle{fancy}
 \fancyhf{}
-\lhead{\small Laboratorio de Diseño Digital VLSI}
-\rhead{\small Proyecto final: sintetizador musical. Primer avance}
-\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancyhead[L]{\footnotesize\textbf{\Materia}\ \textbar\ Grupo \Grupo}
+\fancyhead[R]{\footnotesize\TituloTrabajo}
+\fancyfoot[C]{\footnotesize\color{black!60}\thepage}
+\fancypagestyle{plain}{\fancyhf{}\renewcommand{\headrulewidth}{0pt}%
+  \fancyfoot[C]{\footnotesize\color{black!60}\thepage}}
 
-% una captura por pagina, lo mas grande posible
+\titleformat{\section}
+{\Large\bfseries}{\thesection.}{0.6em}{}[{\titlerule[1.0pt]}]
+\titlespacing*{\section}{0pt}{1.6em}{0.9em}
+
+\titleformat{\subsection}
+{\large\bfseries}{\thesubsection.}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{1.2em}{0.5em}
+
+\newcommand{\cmd}[1]{\texttt{\small #1}}
+
+\newtcolorbox{apartado}[1]{
+enhanced,
+colback=white, colframe=black,
+boxrule=0.6pt, arc=0pt,
+left=9pt, right=9pt, top=7pt, bottom=7pt,
+fonttitle=\bfseries\small, coltitle=white, colbacktitle=black,
+attach boxed title to top left={xshift=8pt, yshift=-\tcboxedtitleheight/2},
+boxed title style={arc=1pt, boxrule=0pt},
+title={#1},
+top=12pt
+}
+
+\newtcolorbox{respuesta}{
+enhanced, breakable,
+colback=grisclaro, colframe=black,
+boxrule=0pt, leftrule=2.5pt, arc=0pt,
+left=10pt, right=6pt, top=6pt, bottom=6pt
+}
+
+\lstdefinestyle{codigo}{
+basicstyle=\ttfamily\footnotesize,
+columns=fullflexible, keepspaces=true,
+backgroundcolor=\color{grisclaro},
+frame=leftline, framerule=2.5pt, rulecolor=\color{black},
+xleftmargin=8pt, framexleftmargin=6pt, framesep=6pt,
+aboveskip=0.8em, belowskip=0.6em,
+keywordstyle=\bfseries, commentstyle=\color{black!60}\itshape,
+showstringspaces=false, breaklines=true,
+literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1
+         {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+}
+\lstset{style=codigo}
+\renewcommand{\lstlistingname}{Código}
+
+% Los logos se toman de la carpeta IMAGENES (si no existen, se deja el espacio)
+\newcommand{\logo}[1]{\IfFileExists{#1}{\includegraphics[height=2.9cm]{#1}}{\rule{0pt}{2.9cm}}}
+
+% Las capturas se toman de la carpeta capturas del repositorio
+\graphicspath{{../../capturas/}}
+
+% Captura de pantalla con su pie de figura
 \newcommand{\captura}[2]{%
-  \begin{figure}[H]
-    \centering
-    \includegraphics[width=\linewidth,height=0.76\textheight,keepaspectratio]{#1}
-    \caption{#2}
-  \end{figure}\clearpage}
+  \begin{figure}[H]\centering
+  \includegraphics[width=0.92\linewidth,height=0.36\textheight,keepaspectratio]{#1}
+  \caption{#2}
+  \end{figure}}
 
 \begin{document}
+\sloppy
 
-% ------------------------------------------------------------
+% ===========================================================================
+% CARATULA
+% ===========================================================================
 \begin{titlepage}
-  \centering
-  {\large Universidad Nacional Autónoma de México\par}
-  {\large Facultad de Ingeniería\par}
-  \vspace{1.4cm}
-  {\LARGE\bfseries Laboratorio de Diseño Digital VLSI\par}
-  \vspace{0.8cm}
-  {\Large Proyecto final: sintetizador musical\par}
-  \vspace{0.3cm}
-  {\Large Primer avance\par}
-  \vspace{1.2cm}
-  {\large \integrantes\par}
-  \vspace{1.0cm}
-  Tarjeta EP2C5T144 (Cyclone II EP2C5T144C8)\par
-  Quartus II 13.0 SP1 Web Edition\par
-  \vspace{0.3cm}
-  Repositorio: \url{\repo}\par
-  \vfill
-  14 de noviembre de 2026
+\thispagestyle{empty}
+\newgeometry{top=2.0cm,bottom=1.8cm,left=2.4cm,right=2.4cm}
+\centering
+\setlength{\parskip}{0pt}
+\setstretch{1.0}
+
+\begin{minipage}{0.48\textwidth}
+\raggedright
+\logo{../IMAGENES/fi.png}
+\end{minipage}
+\begin{minipage}{0.48\textwidth}
+\raggedleft
+\logo{../IMAGENES/unam.png}
+\end{minipage}
+
+\vspace{1.1cm}
+{\Large \textbf{Universidad Nacional Autónoma de México}}\\[4pt]
+{\large Facultad de Ingeniería}\\[2pt]
+{\normalsize \Materia}
+
+\vspace{1.1cm}
+{\rule{\textwidth}{1.4pt}}\\[2.5pt]
+{\rule{\textwidth}{0.5pt}}
+
+\vspace{0.8cm}
+{\Huge \textbf{\TituloTrabajo}}\\[12pt]
+{\LARGE \SubtituloTrabajo}
+\vspace{0.8cm}
+
+{\rule{\textwidth}{0.5pt}}\\[2.5pt]
+{\rule{\textwidth}{1.4pt}}
+
+\vspace{1.3cm}
+
+\begin{tabular}{r@{\hspace{10pt}}l}
+\textbf{Semestre:} & \Semestre \\
+\textbf{Profesor:} & \Profesor \\
+\textbf{Grupo:} & \Grupo \\
+\textbf{Fecha de entrega:} & \FechaEntrega \\
+\end{tabular}
+
+\vspace{1.1cm}
+
+{\large \textbf{Integrantes}}\\[8pt]
+{\large
+\begin{tabular}{l@{\hspace{14pt}}l}
+321171025 & Ávila Sánchez Elias \\[4pt]
+321137135 & Basilio Illescas Andrés \\[4pt]
+424065465 & Cruz Macedo Samuel Santiago \\[4pt]
+321092227 & Fuentes Álvarez Leobardo \\
+\end{tabular}}
+
+\vspace{1.0cm}
+Tarjeta EP2C5T144 (Cyclone II EP2C5T144C8)\\[2pt]
+Quartus II 13.0 SP1 Web Edition\\[6pt]
+Repositorio: \url{\repo}
+
+\vfill
+\restoregeometry
 \end{titlepage}
 
+\setcounter{page}{1}
+{\setstretch{1.0}\setlength{\parskip}{0pt}\tableofcontents}
+\newpage
+
 % ------------------------------------------------------------
-\section{Diagrama general de bloques}
+\section{Diagramas del circuito}
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=\linewidth]{bloques.png}
-  \caption{Diagrama general de bloques del sintetizador en la Cyclone II.}
+  \begin{circuitikz}[scale=0.9, transform shape, font=\small]
+    % FPGA
+    \draw[thick] (5,0) rectangle (9,10);
+    \node[align=center] at (7,5) {\textbf{EP2C5T144C8}\\[2pt] Cyclone II\\[2pt] (tarjeta EP2C5T144)};
+    % teclados
+    \draw[thick] (0,5.6) rectangle (2.4,9.6);
+    \node[align=center] at (1.2,9.95) {Teclado 1 (4\,$\times$\,4)};
+    \draw[thick] (0,0.4) rectangle (2.4,4.4);
+    \node[align=center] at (1.2,4.75) {Teclado 2 (4\,$\times$\,4)};
+    \foreach \y/\s/\p in {9.2/F1/44, 8.75/F2/45, 8.3/F3/42, 7.85/F4/43,
+                          7.4/C1/40, 6.95/C2/41, 6.5/C3/31, 6.05/C4/25,
+                          4.0/F1/60, 3.55/F2/76, 3.1/F3/55, 2.65/F4/58,
+                          2.2/C1/51, 1.75/C2/52, 1.3/C3/47, 0.85/C4/48}{
+      \draw (2.4,\y) node[left]{\s} to[short,-o] (5,\y) node[right]{\p};
+    }
+    % salidas y entradas de la tarjeta
+    \foreach \y/\p/\s in {9.2/17/{Oscilador 50 MHz}, 8.3/144/{Botón RESET},
+                          6.5/3/{LED D2}, 6.05/7/{LED D4}, 5.6/9/{LED D5},
+                          3.1/93/{\texttt{AUDIO\_PWM} a la etapa de audio}}{
+      \draw (9,\y) node[left]{\p} to[short,o-] (10,\y) node[right]{\s};
+    }
+  \end{circuitikz}
+  \caption{Conexiones de la FPGA. Los números junto a la FPGA son los pines del
+    encapsulado (\texttt{quartus/pines.tcl}). Las filas (F) se manejan en
+    colector abierto y las columnas (C) usan el pull-up interno de la Cyclone II.
+    Reloj, RESET y LEDs están en la tarjeta.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{circuitikz}[scale=0.9, transform shape, font=\small]
+    \draw (0,0) node[left]{pin 93}
+      to[short,o-] (0.5,0)
+      to[R, l=$R_1$, a=$1\,\mathrm{k\Omega}$] (3,0) coordinate (A)
+      to[R, l=$R_2$, a=$1\,\mathrm{k\Omega}$] (5.5,0) coordinate (B)
+      to[eC, l=$C_3$, a=$10\,\mu\mathrm{F}$, *-] (8,0) coordinate (IN);
+    \draw (A) to[C, l_=$C_1$, a^=$10\,\mathrm{nF}$, *-] (3,-2) node[ground]{};
+    \draw (B) to[C, l_=$C_2$, a^=$10\,\mathrm{nF}$] (5.5,-2) node[ground]{};
+    % PAM8403
+    \draw[thick] (8,-1.6) rectangle (11,1.6);
+    \node[align=center] at (9.5,0.2) {PAM8403\\ (HW-012)};
+    \node[right] at (8,0) {\scriptsize L};
+    \draw (8,-1.1) node[right]{\scriptsize G} to[short] (7.4,-1.1) node[ground]{};
+    \draw (9.5,1.6) to[short] (9.5,2.3) node[above]{$+5\,\mathrm{V}$};
+    \draw (9.5,-1.6) node[ground]{};
+    % bocina
+    \draw (11,0.6) node[left]{\scriptsize L+} to[short] (12.4,0.6);
+    \draw (11,-0.6) node[left]{\scriptsize L$-$} to[short] (12.4,-0.6);
+    \draw (12.4,0.6) to[loudspeaker, l=$8\,\Omega$] (12.4,-0.6);
+  \end{circuitikz}
+  \caption{Etapa de audio. $R_1C_1$ y $R_2C_2$ forman el filtro paso bajas de dos
+    etapas (corte de unos 6 kHz) que convierte el PWM de 97.7 kHz en audio. $C_3$
+    quita la componente de DC (lado positivo hacia $R_2$). La perilla del módulo
+    HW-012 está antes del amplificador. La bocina va entre L+ y L$-$ (salida en puente),
+    sin conexión a GND.}
 \end{figure}
 \clearpage
 
@@ -123,7 +310,6 @@
     \bottomrule
   \end{tabular}
 \end{table}
-\clearpage
 
 \captura{07_flow_summary.png}{Resumen de la compilación (Flow Summary).}
 \captura{08_recursos_entidad.png}{Recursos por módulo (Fitter, Resource Utilization by Entity).}
