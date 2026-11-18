@@ -17,24 +17,24 @@ entity pll_25mhz is
 end entity pll_25mhz;
 
 architecture modelo of pll_25mhz is
-    signal r      : std_logic := '0';
-    signal cuenta : natural range 0 to 20 := 0;
-    signal l      : std_logic := '0';
+    signal reloj_div2 : std_logic := '0';
+    signal contador   : natural range 0 to 20 := 0;
+    signal enganchado : std_logic := '0';
 begin
 
-    process (inclk0)
+    dividir_reloj : process (inclk0)
     begin
         if rising_edge(inclk0) then
-            r <= not r;
-            if cuenta = 20 then
-                l <= '1';
+            reloj_div2 <= not reloj_div2;
+            if contador = 20 then
+                enganchado <= '1';
             else
-                cuenta <= cuenta + 1;
+                contador <= contador + 1;
             end if;
         end if;
     end process;
 
-    c0     <= r;
-    locked <= l;
+    c0     <= reloj_div2;
+    locked <= enganchado;
 
 end architecture modelo;

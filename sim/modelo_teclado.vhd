@@ -20,17 +20,17 @@ end entity modelo_teclado;
 architecture modelo of modelo_teclado is
 begin
 
-    process (filas, presion)
-        variable v : std_logic;
+    resolver_columnas : process (filas, presion)
+        variable nivel_columna : std_logic;
     begin
-        for c in 0 to 3 loop
-            v := 'H';
-            for r in 0 to 3 loop
-                if filas(r) = '0' and presion(4 * r + c) = '1' then
-                    v := '0';
+        for columna in 0 to 3 loop
+            nivel_columna := 'H';
+            for fila in 0 to 3 loop
+                if filas(fila) = '0' and presion(4 * fila + columna) = '1' then
+                    nivel_columna := '0';
                 end if;
             end loop;
-            cols(c) <= v;
+            cols(columna) <= nivel_columna;
         end loop;
     end process;
 

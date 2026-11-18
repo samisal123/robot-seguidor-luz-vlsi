@@ -1,0 +1,928 @@
+% ===========================================================================
+% reporte_final.tex
+% Reporte final del proyecto: sintetizador musical digital en la
+% tarjeta EP2C5T144 (Cyclone II).
+% Compilar desde esta carpeta (dos veces, por el indice):
+%   pdflatex reporte_final.tex
+% ===========================================================================
+\documentclass[12pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish,es-nodecimaldot,es-noshorthands,es-noquoting,es-tabla]{babel}
+\usepackage{microtype}
+\usepackage{textcomp}
+
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\usepackage[most]{tcolorbox}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{float}
+\usepackage{needspace}
+\usepackage{amsmath,amssymb}
+\usepackage{listings}
+\usepackage[american]{circuitikz}
+\usepackage[title]{appendix}
+\usepackage[titles]{tocloft}
+\setlength{\cftsecnumwidth}{2em}
+\setlength{\cftsubsecnumwidth}{2.8em}
+\usepackage{caption}
+\captionsetup{justification=centering}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+
+% -- Datos del curso y del trabajo -------------------------------------------
+\newcommand{\Materia}{Laboratorio de Diseño Digital VLSI}
+\newcommand{\Semestre}{2027-1}
+\newcommand{\Profesor}{Ing. Karol Joshua Martínez Rosete}
+\newcommand{\Grupo}{3}
+\newcommand{\FechaEntrega}{17 de noviembre de 2026}
+\newcommand{\TituloTrabajo}{Proyecto final: sintetizador musical digital}
+\newcommand{\SubtituloTrabajo}{Reporte final}
+\newcommand{\repo}{https://github.com/samisal123/robot-seguidor-luz-vlsi}
+% ---------------------------------------------------------------------------
+
+\AtBeginDocument{\hypersetup{pdftitle={Sintetizador musical digital en FPGA: reporte final},
+  pdfsubject={Laboratorio de Dise\~no Digital VLSI, proyecto final}}}
+
+\definecolor{grisclaro}{gray}{0.955}
+\definecolor{grismedio}{gray}{0.88}
+\definecolor{grisborde}{gray}{0.70}
+
+\geometry{a4paper, top=3.0cm, bottom=2.6cm, left=2.8cm, right=2.8cm,
+headheight=15pt, headsep=0.7cm, footskip=1.1cm}
+\setstretch{1.15}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.75}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancyhead[L]{\footnotesize\textbf{\Materia}\ \textbar\ Grupo \Grupo}
+\fancyhead[R]{\footnotesize\TituloTrabajo}
+\fancyfoot[C]{\footnotesize\color{black!60}\thepage}
+\fancypagestyle{plain}{\fancyhf{}\renewcommand{\headrulewidth}{0pt}%
+  \fancyfoot[C]{\footnotesize\color{black!60}\thepage}}
+
+\titleformat{\section}
+{\Large\bfseries}{\thesection.}{0.6em}{}[{\titlerule[1.0pt]}]
+\titlespacing*{\section}{0pt}{1.6em}{0.9em}
+
+\titleformat{\subsection}
+{\large\bfseries}{\thesubsection.}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{1.2em}{0.5em}
+
+\newcommand{\cmd}[1]{\texttt{\small #1}}
+
+\newtcolorbox{apartado}[1]{
+enhanced,
+colback=white, colframe=black,
+boxrule=0.6pt, arc=0pt,
+left=9pt, right=9pt, top=7pt, bottom=7pt,
+fonttitle=\bfseries\small, coltitle=white, colbacktitle=black,
+attach boxed title to top left={xshift=8pt, yshift=-\tcboxedtitleheight/2},
+boxed title style={arc=1pt, boxrule=0pt},
+title={#1},
+top=12pt
+}
+
+\newtcolorbox{respuesta}{
+enhanced, breakable,
+colback=grisclaro, colframe=black,
+boxrule=0pt, leftrule=2.5pt, arc=0pt,
+left=10pt, right=6pt, top=6pt, bottom=6pt
+}
+
+\lstdefinestyle{codigo}{
+basicstyle=\ttfamily\footnotesize,
+columns=fullflexible, keepspaces=true,
+backgroundcolor=\color{grisclaro},
+frame=leftline, framerule=2.5pt, rulecolor=\color{black},
+xleftmargin=8pt, framexleftmargin=6pt, framesep=6pt,
+aboveskip=0.8em, belowskip=0.6em,
+keywordstyle=\bfseries, commentstyle=\color{black!60}\itshape,
+showstringspaces=false, breaklines=true,
+literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1
+         {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+}
+\lstset{style=codigo}
+\renewcommand{\lstlistingname}{Código}
+
+% Los logos se toman de la carpeta IMAGENES (si no existen, se deja el espacio)
+\newcommand{\logo}[1]{\IfFileExists{#1}{\includegraphics[height=2.9cm]{#1}}{\rule{0pt}{2.9cm}}}
+
+% Las capturas se toman de la carpeta capturas del repositorio
+\graphicspath{{../../capturas/}}
+
+% Captura de pantalla con su pie de figura
+\newcommand{\captura}[2]{%
+  \begin{figure}[H]\centering
+  \includegraphics[width=0.92\linewidth,height=0.36\textheight,keepaspectratio]{#1}
+  \caption{#2}
+  \end{figure}}
+
+\begin{document}
+\sloppy
+
+% ===========================================================================
+% CARATULA
+% ===========================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\newgeometry{top=2.0cm,bottom=1.8cm,left=2.4cm,right=2.4cm}
+\centering
+\setlength{\parskip}{0pt}
+\setstretch{1.0}
+
+\begin{minipage}{0.48\textwidth}
+\raggedright
+\logo{../IMAGENES/fi.png}
+\end{minipage}
+\begin{minipage}{0.48\textwidth}
+\raggedleft
+\logo{../IMAGENES/unam.png}
+\end{minipage}
+
+\vspace{1.1cm}
+{\Large \textbf{Universidad Nacional Autónoma de México}}\\[4pt]
+{\large Facultad de Ingeniería}\\[2pt]
+{\normalsize \Materia}
+
+\vspace{1.1cm}
+{\rule{\textwidth}{1.4pt}}\\[2.5pt]
+{\rule{\textwidth}{0.5pt}}
+
+\vspace{0.8cm}
+{\Huge \textbf{\TituloTrabajo}}\\[12pt]
+{\LARGE \SubtituloTrabajo}
+\vspace{0.8cm}
+
+{\rule{\textwidth}{0.5pt}}\\[2.5pt]
+{\rule{\textwidth}{1.4pt}}
+
+\vspace{1.3cm}
+
+\begin{tabular}{r@{\hspace{10pt}}l}
+\textbf{Semestre:} & \Semestre \\
+\textbf{Profesor:} & \Profesor \\
+\textbf{Grupo:} & \Grupo \\
+\textbf{Fecha de entrega:} & \FechaEntrega \\
+\end{tabular}
+
+\vspace{1.1cm}
+
+{\large \textbf{Integrantes}}\\[8pt]
+{\large
+\begin{tabular}{l@{\hspace{14pt}}l}
+321171025 & Ávila Sánchez Elias \\[4pt]
+321137135 & Basilio Illescas Andrés \\[4pt]
+424065465 & Cruz Macedo Samuel Santiago \\[4pt]
+321092227 & Fuentes Álvarez Leobardo \\
+\end{tabular}}
+
+\vspace{1.0cm}
+Tarjeta EP2C5T144 (Cyclone II EP2C5T144C8)\\[2pt]
+Quartus II 13.0 SP1 Web Edition\\[6pt]
+Repositorio: \url{\repo}
+
+\vfill
+\restoregeometry
+\end{titlepage}
+
+\setcounter{page}{1}
+{\setstretch{1.0}\setlength{\parskip}{0pt}\tableofcontents}
+\newpage
+
+% ------------------------------------------------------------
+\section{Introducción}
+
+El proyecto es un sintetizador musical hecho en VHDL sobre una FPGA Cyclone II.
+Se toca con dos teclados matriciales de 4\,$\times$\,4 y puede sonar con hasta
+tres notas a la vez. Graba lo que se toca y lo reproduce con las mismas
+duraciones, tiene metrónomo y dos efectos (trémolo y eco), y saca el sonido por
+una bocina. Fuera de la FPGA solo hay un filtro RC, un amplificador PAM8403 y
+la bocina, así que todo el sonido se genera y se procesa en el diseño digital.
+
+El trabajo se hizo por etapas. Primero se definió la arquitectura y las
+interfaces entre módulos. Después se escribió cada módulo junto con su
+testbench en GHDL, y un módulo no se conectaba al resto hasta que su prueba
+pasaba. Con todos los módulos probados se armó el nivel superior como diagrama
+de bloques en Quartus, se compiló, se programó la tarjeta por JTAG y se
+probaron los teclados, los LEDs y el audio. La tabla~\ref{tab:requisitos}
+resume cómo se cubrió cada punto de la especificación.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Requisitos de la especificación y cómo se cumplen.}
+  \label{tab:requisitos}
+  \begin{tabularx}{\linewidth}{lX}
+    \toprule
+    Requisito & Solución \\
+    \midrule
+    Dos octavas cromáticas & Dos teclados con 12 notas cada uno; el teclado 2 suena una octava arriba del 1. La octava base va de 2 a 6 \\
+    Síntesis por DDS & Un acumulador de fase de 24 bits por voz \\
+    Formas de onda & Cuadrada, triangular, sierra y seno, seleccionables en operación \\
+    Envolvente ADSR & 4 valores de attack, decay, sustain y release, cambiables en operación \\
+    Volumen digital & Silencio y 4 niveles, independiente del ADSR \\
+    Modos & Interpretación, grabación, reproducción y configuración \\
+    Secuenciador & 256 eventos (se piden 64) con notas, acordes y silencios con su duración \\
+    Metrónomo & 60, 90, 120 y 150 BPM con acento cada 4 tiempos \\
+    Salida por bocina & PWM de 8 bits, filtro RC y amplificador PAM8403 \\
+    Extra: polifonía & 3 voces, cada una con su DDS y su ADSR \\
+    Extra: efectos & Trémolo de 4.98 Hz y eco de 84 ms \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ------------------------------------------------------------
+\section{Plataforma y componentes}
+
+La tarjeta es una EP2C5T144, una tarjeta mínima con la FPGA Cyclone II
+EP2C5T144C8, un oscilador de 50 MHz, una memoria de configuración EPCS4, tres
+LEDs y un botón de reset. No trae programador, por eso se usa un USB-Blaster
+en el conector JTAG. Se trabajó con Quartus II 13.0 SP1, que es la última
+versión que soporta la familia Cyclone II.
+
+Para tocar se eligieron teclados de membrana de 4\,$\times$\,4. Cada uno da 16
+teclas con solo 8 hilos, y con dos teclados hay 24 teclas de nota y 8 de
+función, suficientes para todos los controles sin botones extra.
+
+La tarjeta no tiene convertidor digital-analógico. El audio sale como una señal
+PWM de 8 bits a 97.7 kHz por un pin, y un filtro RC de dos etapas la convierte
+en una señal analógica. El amplificador es un módulo PAM8403 (HW-012), que ya
+trae una perilla de volumen a la entrada, y mueve una bocina de 8\,$\Omega$.
+La tarjeta y el amplificador se alimentan con el mismo eliminador de 5 V para
+que compartan tierra. Los diagramas eléctricos están en el
+anexo~\ref{anx:electricos}, los pines en el anexo~\ref{anx:pines} y los datos
+de las hojas de datos que se usaron en el anexo~\ref{anx:datos}.
+
+En el código solo se usaron dos bibliotecas estándar de IEEE,
+\texttt{std\_logic\_1164} y \texttt{numeric\_std}. El único
+componente externo es el PLL, una instancia de \texttt{altpll} de la
+biblioteca \texttt{altera\_mf} de Quartus. En simulación se reemplaza por un
+modelo con la misma entidad.
+
+% ------------------------------------------------------------
+\section{Arquitectura general}
+
+El nivel superior es un diagrama de bloques de Quartus
+(\texttt{sintetizador.bdf}). Cada módulo usa solo puertos \texttt{std\_logic} y
+\texttt{std\_logic\_vector}, para que Quartus pueda generar su símbolo. La
+misma red está escrita en VHDL estructural en \texttt{sinte\_top.vhd}, que es
+lo que se usa para simular el sistema completo.
+
+\captura{03_bdf_completo.png}{Diagrama de bloques del sintetizador (\texttt{sintetizador.bdf}).}
+\captura{05_bdf_control.png}{Mitad izquierda: PLL, reset, base de tiempo, teclados, control, secuenciador y selector de notas.}
+\captura{04_bdf_voces.png}{Mitad derecha: gestor de voces, las tres voces, salida de audio y LEDs.}
+
+Todo el diseño corre con un solo reloj de 25 MHz que sale del PLL. Lo que
+necesita ir más lento no usa relojes divididos. En su lugar,
+\texttt{base\_tiempo} genera pulsos de habilitación de un ciclo:
+\texttt{tick\_fs} cada 512 ciclos, que marca cada muestra de audio
+($F_s = 25\,\mathrm{MHz}/512 = 48\,828$ Hz), y \texttt{tick\_1ms} cada
+milisegundo. Con un solo reloj no hay cruces entre dominios. Las únicas
+entradas asíncronas son las columnas de los teclados y el botón RESET, y pasan
+por un sincronizador de dos flip-flops (\texttt{sync\_2ff}). El sistema se
+queda en reset hasta 16 ciclos después de que el PLL se engancha.
+
+El recorrido de una nota es este: \texttt{interfaz\_teclados} lee las teclas,
+\texttt{teclas\_notas} las convierte en hasta tres notas, \texttt{control}
+decide qué hacer con ellas según el modo, el secuenciador las graba o las
+reemplaza por las de una secuencia, \texttt{gestor\_voces} reparte las notas
+entre las tres voces, y \texttt{audio\_salida} mezcla las voces, aplica efectos
+y volumen, suma el metrónomo y genera el PWM. \texttt{leds\_estado} muestra el
+modo en los LEDs.
+
+\captura{06_top_level.png}{Jerarquía del proyecto en Quartus.}
+
+% ------------------------------------------------------------
+\section{Interfaz de usuario y control}
+
+\subsection{Lectura de los teclados}
+
+\texttt{teclado\_scan} activa una fila por milisegundo y lee las columnas de los
+dos teclados al mismo tiempo. Las filas se manejan en colector abierto: la fila
+que se lee va a \texttt{'0'} y las otras quedan en alta impedancia, así dos
+teclas de la misma columna nunca ponen en corto dos salidas. Las columnas usan
+el pull-up interno de la FPGA. Cada una de las 32 teclas tiene su propio
+antirrebote y solo cambia de estado después de cinco lecturas seguidas
+iguales, es decir, 20 ms.
+
+\captura{15_sim_teclado.png}{Simulación de \texttt{teclado\_scan}. En la prueba el
+  milisegundo dura 10 ciclos. Las filas se activan una a la vez; cuando
+  \texttt{presion1} marca una tecla, la columna correspondiente baja en su fila
+  y la tecla aparece en \texttt{teclas} después del antirrebote. Al soltarla
+  tarda lo mismo en desaparecer.}
+
+\texttt{teclas\_notas} convierte las teclas en notas. En cada teclado las tres
+primeras columnas son notas en orden cromático (de C en la tecla 1 a B en la
+tecla \#) y la cuarta columna son funciones. Cada 25 ciclos el módulo toma una
+foto de las 24 teclas de nota y de la octava, y en los 24 ciclos siguientes
+revisa una tecla por ciclo, de la más grave a la más aguda. Cuando encuentra
+una presionada guarda $\text{nota\_base} + \text{indice\_nota}$ en el siguiente
+lugar libre, hasta juntar tres. Cada nota se codifica en 7 bits como
+$12\cdot\text{octava}+\text{semitono}$, con A4~$=57$ y 0 como nota vacía.
+
+\subsection{Unidad de control y modos}
+
+\texttt{control} guarda el modo y todos los parámetros del sonido en registros,
+así que cualquier cambio se hace con la tarjeta funcionando. La
+tabla~\ref{tab:teclas} muestra qué hace cada tecla de función.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Teclas de función (cuarta columna de cada teclado).}
+  \label{tab:teclas}
+  \begin{tabularx}{\linewidth}{llX}
+    \toprule
+    Teclado & Tecla & Función \\
+    \midrule
+    2 & A & Modo siguiente \\
+    2 & B & Acción del modo: iniciar o terminar la grabación, iniciar o detener la reproducción \\
+    2 & C & Encender o apagar el metrónomo \\
+    2 & D & Volumen siguiente (silencio, 25, 50, 75, 100\,\%) \\
+    1 & A, B & Octava abajo y arriba; en configuración, valor abajo y arriba \\
+    1 & C, D & Forma y efecto siguientes; en configuración, parámetro anterior y siguiente \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+El modo es un registro de dos bits que avanza en orden con la tecla MODO:
+interpretación, grabación, reproducción, configuración y otra vez
+interpretación. Después del reset arranca en interpretación. En configuración
+se elige uno de siete parámetros (forma, attack, decay, sustain, release,
+volumen y tempo) y se cambia su valor. Si se cambia de modo a mitad de una
+grabación o reproducción, \texttt{control} manda la orden de parar al
+secuenciador.
+
+Como la tarjeta no tiene pantalla, \texttt{leds\_estado} usa los tres LEDs. D4
+parpadea en grabación y se queda fijo mientras graba; D5 hace lo mismo en
+reproducción; D2 destella con cada tiempo del metrónomo. En configuración los
+tres parpadean rápido mostrando en binario el número del parámetro elegido.
+
+% ------------------------------------------------------------
+\section{Generación de audio}
+
+\subsection{Estrategia}
+
+Cada voz produce una muestra de 8 bits con signo por cada \texttt{tick\_fs}.
+Dentro de la etapa de audio las muestras se manejan en 12 bits con signo (los
+8 bits de la muestra más 4 de fracción), para que la mezcla, los efectos y el
+volumen no pierdan resolución, y al final se regresan a 8 bits para el PWM. El
+orden de la cadena es: mezcla de las tres voces, trémolo, eco, volumen y, al
+final, el clic del metrónomo. Las multiplicaciones usan los multiplicadores
+embebidos de la Cyclone II y las tablas usan los bloques de memoria M4K.
+
+\subsection{DDS y formas de onda}
+
+Cada voz lee de una ROM el incremento de su nota y lo suma en cada muestra a
+un acumulador de fase de 24 bits. La frecuencia que resulta es
+\[
+  f = \frac{\text{incremento}\cdot F_s}{2^{24}},
+\]
+con una resolución de $F_s/2^{24} \approx 0.003$ Hz. Para A4 el incremento es
+$440\cdot 2^{24}/F_s \approx 151\,191$. Como la nota solo cambia qué incremento
+se lee, el cambio de nota ocurre en la siguiente muestra y la fase sigue desde
+donde iba, sin saltos.
+
+\texttt{forma\_onda} convierte los bits altos de la fase en la forma elegida.
+La cuadrada es el bit más alto. La sierra son los 8 bits altos. La triangular
+son esos mismos bits doblados a la mitad del periodo. El seno sale de una tabla
+de 256 valores en un bloque M4K.
+
+\captura{16_sim_formas_onda.png}{Simulación de \texttt{forma\_onda}. La prueba
+  recorre la fase completa para cada forma (0 cuadrada, 1 triangular, 2
+  sierra, 3 seno) y compara cada muestra contra la forma ideal.}
+
+\captura{17_sim_voz.png}{Simulación de una voz completa. A4 (nota 57) en onda
+  cuadrada con sustain máximo; luego el sustain baja y la amplitud lo sigue;
+  después la nota cambia a A5 (69) en triangular sin cortar el sonido, y al
+  soltar la tecla la liberación lleva la salida a cero.}
+
+\subsection{Envolvente ADSR}
+
+El ADSR guarda su nivel en un acumulador de 24 bits y en cada muestra le suma
+o le resta un paso. El paso sale del tiempo elegido: para recorrer toda la
+escala en $T$ ms, el paso es $2^{24}/(T\cdot F_s/1000)$. Esos pasos están
+precalculados en \texttt{synth\_pkg}, así que el módulo no necesita divisor.
+Los tiempos son 2, 50, 200 y 800 ms para el attack; 50, 200, 600 y 1500 ms
+para el decay; 20, 150, 500 y 1500 ms para el release; y los niveles de
+sustain son 64, 128, 192 y 255.
+
+La máquina \texttt{etapa\_actual} tiene cinco estados. Sale de REPOSO cuando se
+presiona la tecla, pasa de ATAQUE a DECAIMIENTO al llegar al máximo, de ahí a
+SOSTENIDO al llegar al sustain, y a LIBERACION al soltar la tecla. Un solo
+sumador/restador y un comparador deciden en cada muestra si se llegó a la meta
+de la etapa. Si la nota se vuelve a tocar durante la liberación, el ataque
+arranca desde el nivel en que iba y no desde cero, así no se oye un chasquido.
+Si el sustain cambia mientras la nota suena, el nivel se mueve al nuevo valor
+con el paso del decay.
+
+\captura{12_fsm_adsr.png}{Máquina de estados del ADSR en el State Machine Viewer de Quartus.}
+
+\captura{18_sim_adsr.png}{Simulación del ADSR: decays de 200, 600 y 1500 ms
+  hacia los cuatro niveles de sustain, y releases de 150, 500 y 1500 ms desde
+  el máximo. La prueba mide cada tiempo en muestras.}
+
+\subsection{Polifonía}
+
+\texttt{gestor\_voces} reparte las notas entre las tres voces. Cuando una nota
+se suelta, su voz conserva la nota para que la liberación suene en la misma
+frecuencia. Cuando llega una nota nueva, el gestor prefiere la voz que ya la
+tenía, después una en reposo y al final cualquiera libre. Cada voz tiene su
+propio DDS, su forma de onda y su ADSR, y su salida se multiplica por el nivel
+de la envolvente en un multiplicador embebido.
+
+\subsection{Mezcla, efectos y volumen}
+
+El mezclador suma las tres voces y divide entre dos, con saturación. Una voz
+sola queda a la mitad de la escala, dos voces nunca saturan y tres solo
+saturan si sus picos coinciden.
+
+El trémolo multiplica la muestra por una ganancia que baja de 1 a 0.5 y
+regresa, siguiendo un oscilador triangular de 4.98 Hz hecho con un acumulador
+de fase de 20 bits.
+
+\captura{21_sim_tremolo.png}{Simulación del trémolo. Primero la muestra pasa sin
+  cambio con el efecto apagado; después, con una entrada constante, la salida
+  sube y baja entre la entrada completa y la mitad. Al final la prueba usa
+  muestras al azar.}
+
+El eco suma a cada muestra la salida de hace 4096 muestras (84 ms) dividida
+entre dos, así cada repetición vale la mitad de la anterior. La línea de
+retardo es una RAM en bloques M4K. Su control es una máquina de tres estados:
+en REPOSO espera una muestra, en CALCULA hace la suma con saturación usando lo
+que leyó de la RAM y en ESCRIBE guarda el resultado y avanza el puntero
+(figura~\ref{fig:fsm_eco}). Hasta que el puntero da la primera vuelta después
+del reset, el retardo vale cero y no se oye lo que hubiera en la RAM.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{13_fsm_eco.png}
+  \caption{Máquina de estados del eco (\texttt{etapa\_eco}) en el State Machine
+    Viewer de Quartus, con su tabla de transiciones.}
+  \label{fig:fsm_eco}
+\end{figure}
+
+\captura{22_sim_eco.png}{Simulación del eco después de un reset. Dos impulsos de
+  entrada (1600 y $-1000$) regresan en la salida 4096 muestras después con la
+  mitad de amplitud, y otra vez con la cuarta parte.}
+
+El volumen multiplica por 0, 1/4, 2/4, 3/4 o 1 con corrimientos y una suma, sin
+usar multiplicador.
+
+\subsection{Metrónomo}
+
+El metrónomo cuenta milisegundos y marca un tiempo cada 1000, 667, 500 o 400
+ms (60, 90, 120 y 150 BPM), con acento en uno de cada cuatro. Cada tiempo
+genera un clic: un tono cuadrado de 2 kHz (3 kHz en el acento) de unos 25 ms
+cuya amplitud baja en línea recta. El clic se suma después del volumen y de los
+efectos, así siempre se distingue de las notas, y suena al interpretar y al
+grabar, pero no durante una reproducción.
+
+\captura{20_sim_metronomo.png}{Simulación del metrónomo con contadores más
+  rápidos que los reales. Para cada tempo los tiempos (\texttt{beat}) llegan
+  con el periodo correcto y uno de cada cuatro lleva acento. Al final se ven
+  dos clics: el acentuado y uno normal.}
+
+\subsection{Salida PWM}
+
+\texttt{salida\_pwm} cuenta de 0 a 255 en cada periodo y mantiene la salida en
+alto mientras la cuenta es menor que la muestra más 128. Con el reloj de 25 MHz
+el periodo es de 256 ciclos (97.7 kHz). La muestra nueva solo se toma al
+empezar un periodo, para que ningún pulso quede cortado.
+
+\captura{23_sim_pwm.png}{Simulación del PWM recorriendo las 256 muestras: el
+  ancho del pulso crece con la muestra.}
+
+\captura{24_sim_pwm_detalle.png}{Detalle del PWM con valores al azar: cada
+  periodo tiene un solo pulso al inicio con el ancho de la muestra vigente.}
+
+% ------------------------------------------------------------
+\section{Secuenciador y organización de memoria}
+
+Un evento es un conjunto de hasta tres notas, o un silencio, con su duración en
+milisegundos. Cada evento ocupa una palabra de 37 bits en
+\texttt{memoria\_eventos}: los bits 36 a 16 guardan las tres notas (7 bits cada
+una) y los bits 15 a 0 la duración, de 1 a 65\,535 ms. La memoria tiene 256
+palabras.
+
+La máquina \texttt{estado\_actual} tiene cinco estados
+(figura~\ref{fig:fsm_sec} y tabla~\ref{tab:trans_sec}). En GRABANDO, cada vez que cambia el conjunto de
+notas guarda el evento que acaba de terminar con su duración. Un evento que
+pasa de 65\,535 ms se guarda en tramos. Al reproducir recorre LEER, CARGAR y
+TOCAR por cada evento: LEER espera el ciclo de lectura de la RAM, CARGAR pone
+las notas en la salida y TOCAR las sostiene hasta cumplir la duración.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{25_fsm_secuenciador.png}
+  \caption{Máquina de estados del secuenciador en el reporte de Analysis \&
+    Synthesis de Quartus: los cinco estados y su codificación one-hot.}
+  \label{fig:fsm_sec}
+\end{figure}
+
+\begin{table}[H]
+  \centering\small
+  \caption{Transiciones del secuenciador. Desde LEER, CARGAR y TOCAR la orden
+    de parar también regresa a ESPERA.}
+  \label{tab:trans_sec}
+  \begin{tabularx}{\linewidth}{llX}
+    \toprule
+    Desde & Hacia & Condición \\
+    \midrule
+    ESPERA & GRABANDO & Orden de grabar \\
+    ESPERA & LEER & Orden de reproducir y hay eventos guardados \\
+    GRABANDO & GRABANDO & Cambian las notas o el evento llega a 65\,535 ms: guarda un evento \\
+    GRABANDO & ESPERA & Orden de parar o memoria llena \\
+    LEER & CARGAR & Siempre (un ciclo de lectura de la RAM) \\
+    CARGAR & TOCAR & Siempre (pone las notas en la salida) \\
+    TOCAR & LEER & Se cumplió la duración y quedan eventos \\
+    TOCAR & ESPERA & Terminó el último evento \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Para que la reproducción dure exactamente lo mismo que la grabación, el tiempo
+se mide con un contador libre de milisegundos (\texttt{tiempo\_ms}). Cada
+evento empieza en \texttt{inicio\_evento} más la duración del anterior, no en
+el momento en que la máquina termina de leerlo, así los dos ciclos de LEER y
+CARGAR no se acumulan a lo largo de la secuencia.
+
+\captura{19_sim_secuenciador.png}{Simulación del secuenciador. Se graba una
+  secuencia con notas, acordes y silencios (\texttt{eventos} cuenta hasta 7) y
+  se reproduce; después la prueba llena las 256 palabras y la grabación se
+  detiene sola (\texttt{llena}).}
+
+Todas las tablas del diseño están en bloques M4K, como resume la
+tabla~\ref{tab:memoria}.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Uso de la memoria M4K.}
+  \label{tab:memoria}
+  \begin{tabular}{lrrr}
+    \toprule
+    Memoria & Palabras $\times$ bits & Bloques & Bits \\
+    \midrule
+    Incrementos de las notas (una por voz) & $3 \times (128 \times 24)$ & 3 & 9\,216 \\
+    Seno (una por voz) & $3 \times (256 \times 8)$ & 3 & 6\,144 \\
+    Eventos del secuenciador & $256 \times 37$ & 3 & 9\,472 \\
+    Línea de retardo del eco & $4096 \times 11$ & 11 & 45\,056 \\
+    \midrule
+    Total & & 20 de 26 & 69\,888 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+La RAM del eco se declara de 12 bits, pero el bit menos significativo de lo
+que se lee nunca se usa, porque la muestra retardada se divide entre dos.
+Quartus lo detecta y la implementa de 11 bits.
+
+% ------------------------------------------------------------
+\section{Integración y compilación}
+
+Cada módulo se convirtió en un símbolo con la opción de Quartus para crear un
+símbolo a partir de un archivo VHDL, y los símbolos se conectaron en el
+diagrama de bloques. Los pines se asignaron en el Pin Planner.
+
+\captura{01_proyecto.png}{Archivos del proyecto en Quartus II 13.0 SP1.}
+\captura{02_simbolo.png}{Creación del símbolo de un módulo a partir de su archivo VHDL.}
+\captura{14_simbolos.png}{Símbolos de los módulos en el diagrama de bloques.}
+\captura{09_pin_planner.png}{Asignación de pines (Pin Planner).}
+\captura{11_rtl_viewer.png}{Vista RTL del nivel superior.}
+
+El diseño compila sin errores. La tabla~\ref{tab:recursos} resume los recursos
+y los tiempos.
+
+\begin{table}[H]
+  \centering
+  \caption{Resultados de la compilación en Quartus II 13.0 SP1.}
+  \label{tab:recursos}
+  \begin{tabular}{ll}
+    \toprule
+    Concepto & Valor \\
+    \midrule
+    Elementos lógicos & 2\,339 de 4\,608 (51\,\%) \\
+    Registros & 931 \\
+    Bits de memoria & 69\,888 de 119\,808 (58\,\%) \\
+    Bloques M4K & 20 de 26 \\
+    Multiplicadores de 9 bits & 5 de 26 \\
+    PLL & 1 de 2 \\
+    Pines & 22 de 89 \\
+    Fmax (reloj de 25 MHz) & 38.06 MHz \\
+    Holgura de setup / hold & 13.723 ns / 0.499 ns \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\captura{07_flow_summary.png}{Resumen de la compilación (Flow Summary).}
+\captura{08_recursos_entidad.png}{Recursos por módulo (Resource Utilization by Entity).}
+\captura{10_fmax.png}{Frecuencia máxima (TimeQuest, Slow Model, Fmax Summary).}
+
+% ------------------------------------------------------------
+\section{Problemas encontrados y cómo se resolvieron}
+
+\subsection{La tarjeta era diez veces más chica}
+
+El diseño se pensó al principio para la DE10-Lite, que tiene una MAX 10 de
+50\,000 elementos lógicos. Al revisar el material del equipo resultó que la
+tarjeta disponible era la EP2C5T144, con 4\,608 elementos lógicos, y la
+estimación de la primera versión daba unos 5\,400. Se revisó qué consumía más y
+se cambió la forma de hacerlo:
+
+\begin{itemize}
+  \item Las tablas de incrementos y del seno pasaron de lógica a bloques M4K.
+    Armadas con lógica, cada tabla se comía cientos de elementos.
+  \item El ADSR se rehízo con un solo sumador/restador y pasos precalculados,
+    en lugar de calcular los pasos con un divisor.
+  \item La búsqueda de las teclas presionadas dejó de hacerse con 24
+    comparadores en paralelo y pasó a hacerse en serie, una tecla por ciclo.
+    La vuelta completa dura 1~µs y las teclas cambian cada milisegundo, así que
+    el retraso no se nota.
+\end{itemize}
+
+Con esos cambios el diseño quedó en 3\,782 elementos (82\,\%).
+
+\subsection{La FPGA es del grado de velocidad más lento}
+
+La EP2C5T144C8 es grado 8, el más lento de la familia. En lugar de forzar los
+50 MHz del oscilador, el PLL los convierte en 25 MHz y todo corre con ese
+reloj. A 25 MHz la frecuencia de muestreo sigue siendo la misma (512 ciclos por
+muestra en lugar de 1024) y el diseño cerró con 38 MHz de Fmax, con margen de
+sobra.
+
+\subsection{El PLL no compilaba}
+
+La primera versión del PLL declaraba el componente \texttt{altpll} con la
+declaración completa de \texttt{altera\_mf\_components}. Así VHDL le pasa todos
+los genéricos con sus valores por omisión, y Quartus 13.0 SP1 los toma como
+usados: la compilación fallaba con el error 14157 (``PLL uses test-only
+parameter c0\_test\_source'') y el 14141 (``illegal value 0 for
+inclk1\_input\_frequency''). Se resolvió declarando el componente con solo los
+genéricos que se usan, igual que lo escribe el MegaWizard.
+
+\subsection{Pines especiales de la EP2C5T144}
+
+En esta tarjeta los pines 26 y 81 están unidos a 1.2 V. Si Quartus deja los
+pines sin uso manejando un cero, esos dos pines hacen corto con el regulador,
+así que todos los pines sin uso se configuraron como entradas en alta
+impedancia. Además, el pin 76 es nCEO en la Cyclone II, y como lo usa una fila
+del teclado 2 se configuró como entrada/salida normal.
+
+\subsection{El orden de los pines del teclado}
+
+Al conectar los teclados por primera vez las teclas no correspondían: el pin 1
+del conector del teclado es el de la derecha y no el de la izquierda. Se
+invirtió el orden de las filas y columnas en la asignación de pines y se
+recompiló; los resultados finales de este reporte son de esa compilación.
+
+\subsection{Teclas fantasma}
+
+Los teclados de membrana no tienen diodos. Si se presionan tres teclas en tres
+esquinas de un rectángulo, la corriente pasa también por la cuarta esquina y
+el barrido la lee como presionada. No tiene solución por software sin diodos,
+pero no afecta el uso normal: los acordes de tres notas en filas distintas o
+repartidos entre los dos teclados se leen bien.
+
+\subsection{Sin material para la VGA y los botones}
+
+La versión de la semana 2 tenía una salida VGA y botones externos para MODO,
+ACCIÓN y METRÓNOMO. El equipo decidió no comprar más material, así que se
+quitaron los dos. Los controles pasaron a la cuarta columna del teclado 2 y el
+estado se muestra con los tres LEDs de la tarjeta. Así el diseño bajó a 2\,339
+elementos lógicos (51\,\%).
+
+\subsection{La memoria del eco}
+
+El eco se diseñó con 8\,192 muestras (168 ms) de retardo, pero esa línea ocupa
+más bloques M4K de los que quedaban junto con las demás tablas. Se bajó a
+4\,096 muestras (84 ms), que ocupan 11 de los 26 bloques.
+
+\subsection{El amplificador saturaba}
+
+El PAM8403 tiene una ganancia fija de 24 dB, y con la señal completa del filtro
+a la entrada la salida se recorta. La perilla del módulo está antes del
+amplificador, así que se usa como atenuador: se empieza al mínimo y se sube
+hasta un nivel cómodo.
+
+\subsection{El visor de máquinas de estados}
+
+Quartus reconoce las cinco máquinas del diseño (las tres del ADSR, la del
+secuenciador y la del eco) y las lista en el reporte de síntesis. El State
+Machine Viewer dibuja las del ADSR y del eco, pero con la del secuenciador
+deja la ventana en blanco. Por eso esa máquina se documenta con la tabla de
+codificación que da el reporte de síntesis y con una tabla de transiciones
+tomada del código.
+
+% ------------------------------------------------------------
+\section{Resultados}
+
+Cada módulo tiene un testbench en GHDL que revisa con \texttt{assert} lo que
+pide la especificación, de modo que una falla detiene la simulación. Por
+ejemplo, el de la base de tiempo cuenta que \texttt{tick\_fs} llegue cada 512
+ciclos exactos; el del DDS comprueba que A4 dé 440 vueltas en un segundo y que
+las notas de C2 a B7 estén afinadas con error menor a 0.1\,\%; el del ADSR mide
+los cuatro tiempos de cada etapa; y el del gestor de voces prueba 20\,000
+combinaciones de notas al azar. Las gráficas de las secciones anteriores son de
+estas pruebas, abiertas en GTKWave.
+
+Además hay una prueba del sistema completo, que simula 4.65 s de operación desde
+el reloj de 50 MHz con un modelo del PLL y dos modelos eléctricos de los
+teclados. Mide la frecuencia en la salida PWM (A4~$=440$ Hz, A5~$=880$ Hz,
+A6~$=1760$ Hz), toca un acorde, entra a configuración, graba dos notas con 100
+ms de separación, las reproduce y comprueba que la separación se mantenga con
+$\pm 5$ ms. Los 22 testbenches de módulo y la prueba del sistema pasan.
+
+El diseño ocupa el 51\,\% de la FPGA y cumple tiempos con 13.7 ns de holgura.
+En la tarjeta se comprobaron la programación por JTAG, los dos teclados, el
+cambio de modo con los LEDs y la salida de audio por el filtro y el
+amplificador.
+
+% ------------------------------------------------------------
+\section{Limitaciones}
+
+Con más de tres teclas presionadas solo suenan las tres más graves. El
+secuenciador guarda notas pero no cambios de parámetros, así que una
+reproducción usa la forma y la envolvente que estén puestas en ese momento, y lo
+que se toque encima no suena. Con PWM de 8 bits el ruido de cuantización se oye
+a volumen muy bajo. El eco no puede ser más largo de 84 ms por la memoria de la
+EP2C5. Como no hay pantalla, en configuración los LEDs dicen qué parámetro se
+cambia, pero no su valor. Y por la falta de diodos en los teclados, tres teclas
+en las esquinas de un rectángulo hacen aparecer una cuarta.
+
+% ------------------------------------------------------------
+\clearpage
+\begin{appendices}
+
+\section{Diagramas eléctricos}
+\label{anx:electricos}
+
+\begin{figure}[H]
+  \centering
+  \begin{circuitikz}[scale=0.9, transform shape, font=\small]
+    \draw[thick] (5,0) rectangle (9,10);
+    \node[align=center] at (7,5) {\textbf{EP2C5T144C8}\\[2pt] Cyclone II\\[2pt] (tarjeta EP2C5T144)};
+    \draw[thick] (0,5.6) rectangle (2.4,9.6);
+    \node[align=center] at (1.2,9.95) {Teclado 1 (4\,$\times$\,4)};
+    \draw[thick] (0,0.4) rectangle (2.4,4.4);
+    \node[align=center] at (1.2,4.75) {Teclado 2 (4\,$\times$\,4)};
+    \foreach \y/\s/\p in {9.2/F1/44, 8.75/F2/45, 8.3/F3/42, 7.85/F4/43,
+                          7.4/C1/40, 6.95/C2/41, 6.5/C3/31, 6.05/C4/25,
+                          4.0/F1/60, 3.55/F2/76, 3.1/F3/55, 2.65/F4/58,
+                          2.2/C1/51, 1.75/C2/52, 1.3/C3/47, 0.85/C4/48}{
+      \draw (2.4,\y) node[left]{\s} to[short,-o] (5,\y) node[right]{\p};
+    }
+    \foreach \y/\p/\s in {9.2/17/{Oscilador 50 MHz}, 8.3/144/{Botón RESET},
+                          6.5/3/{LED D2}, 6.05/7/{LED D4}, 5.6/9/{LED D5},
+                          3.1/93/{\texttt{AUDIO\_PWM} a la etapa de audio}}{
+      \draw (9,\y) node[left]{\p} to[short,o-] (10,\y) node[right]{\s};
+    }
+  \end{circuitikz}
+  \caption{Conexiones de la FPGA. Los números junto a la FPGA son los pines del
+    encapsulado. Las filas (F) se manejan en colector abierto y las columnas (C)
+    usan el pull-up interno de la Cyclone II. Reloj, RESET y LEDs están en la
+    tarjeta.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{circuitikz}[scale=0.9, transform shape, font=\small]
+    \draw (0,0) node[left]{pin 93}
+      to[short,o-] (0.5,0)
+      to[R, l=$R_1$, a=$1\,\mathrm{k\Omega}$] (3,0) coordinate (A)
+      to[R, l=$R_2$, a=$1\,\mathrm{k\Omega}$] (5.5,0) coordinate (B)
+      to[eC, l=$C_3$, a=$10\,\mu\mathrm{F}$, *-] (8,0) coordinate (IN);
+    \draw (A) to[C, l_=$C_1$, a^=$10\,\mathrm{nF}$, *-] (3,-2) node[ground]{};
+    \draw (B) to[C, l_=$C_2$, a^=$10\,\mathrm{nF}$] (5.5,-2) node[ground]{};
+    \draw[thick] (8,-1.6) rectangle (11,1.6);
+    \node[align=center] at (9.5,0.2) {PAM8403\\ (HW-012)};
+    \node[right] at (8,0) {\scriptsize L};
+    \draw (8,-1.1) node[right]{\scriptsize G} to[short] (7.4,-1.1) node[ground]{};
+    \draw (9.5,1.6) to[short] (9.5,2.3) node[above]{$+5\,\mathrm{V}$};
+    \draw (9.5,-1.6) node[ground]{};
+    \draw (11,0.6) node[left]{\scriptsize L+} -- (12.4,0.6);
+    \draw (11,-0.6) node[left]{\scriptsize L$-$} -- (12.4,-0.6);
+    \draw (12.4,0.6) to[loudspeaker, l=$8\,\Omega$] (12.4,-0.6);
+  \end{circuitikz}
+  \caption{Etapa de audio. $R_1C_1$ y $R_2C_2$ forman el filtro paso bajas;
+    $C_3$ quita la componente de DC (lado positivo hacia $R_2$).}
+\end{figure}
+
+La salida del pin 93 es una onda cuadrada de 0 a 3.3 V a 97.7 kHz cuyo
+ancho de pulso lleva la muestra. Lo que interesa es su promedio, así que el
+arreglo hace tres cosas, en este orden:
+
+\begin{itemize}
+  \item \textbf{Filtro paso bajas de dos polos ($R_1C_1$ y $R_2C_2$).} Cada
+    resistencia va en serie con la señal y cada capacitor va a tierra, así que
+    los capacitores se cargan al valor promedio del PWM y dejan pasar a tierra
+    las componentes rápidas. Una etapa sola cortaría en
+    $1/(2\pi\cdot 1\,\mathrm{k\Omega}\cdot 10\,\mathrm{nF}) \approx 16$ kHz.
+    En cascada la segunda etapa carga a la primera y el corte del conjunto baja
+    a unos 6 kHz, con $-3$ dB en 6 kHz y $-32$ dB a 97.7 kHz. La portadora del
+    PWM queda unas 40 veces más chica que la señal y el audio útil pasa casi
+    completo.
+  \item \textbf{Valores de los componentes.} Con 1\,k$\Omega$ el pin entrega
+    como máximo 3.3 mA, dentro de lo que maneja una salida LVTTL de la Cyclone
+    II. Con 10 nF el corte de cada etapa queda arriba de la banda de audio. Se
+    usaron dos etapas iguales porque una sola dejaría pasar demasiada
+    portadora.
+  \item \textbf{Bloqueo de DC ($C_3$).} El promedio del PWM con la muestra en
+    cero es 1.65 V. $C_3$, un electrolítico de 10\,$\mu$F en serie, deja pasar
+    solo la parte que cambia. Su lado positivo va hacia el filtro, que es el
+    lado con DC. Junto con la resistencia de entrada del módulo, de 1\,k$\Omega$
+    o más, forma un paso altas con corte por debajo de
+    $1/(2\pi\cdot 1\,\mathrm{k\Omega}\cdot 10\,\mu\mathrm{F}) \approx 16$ Hz,
+    así que no recorta los graves.
+\end{itemize}
+
+La señal entra por el canal L del PAM8403, cuya perilla está antes del
+amplificador y se usa como atenuador. El amplificador tiene ganancia fija de 24
+dB, por eso la perilla se empieza al mínimo. Las salidas del PAM8403 son en
+puente, así que la bocina va entre L+ y L$-$ y ninguna de las dos se conecta a
+tierra. El módulo y la tarjeta se alimentan del mismo eliminador de 5 V para
+que compartan tierra.
+
+\section{Asignación de pines}
+\label{anx:pines}
+
+Todos los pines son LVTTL de 3.3 V. Las columnas de los teclados y el botón
+RESET tienen activado el pull-up débil interno. Los pines sin uso quedan como
+entradas en alta impedancia y el pin 76 (nCEO) se usa como E/S normal.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Pines del diseño (\texttt{quartus/sintetizador.qsf}).}
+  \begin{tabular}{llll}
+    \toprule
+    Señal & Pin & Señal & Pin \\
+    \midrule
+    \texttt{CLOCK\_50} & 17 & \texttt{TEC2\_FIL[0]} & 60 \\
+    \texttt{BTN\_RESET} & 144 & \texttt{TEC2\_FIL[1]} & 76 \\
+    \texttt{LED[0]} (D2) & 3 & \texttt{TEC2\_FIL[2]} & 55 \\
+    \texttt{LED[1]} (D4) & 7 & \texttt{TEC2\_FIL[3]} & 58 \\
+    \texttt{LED[2]} (D5) & 9 & \texttt{TEC2\_COL[0]} & 51 \\
+    \texttt{TEC1\_FIL[0]} & 44 & \texttt{TEC2\_COL[1]} & 52 \\
+    \texttt{TEC1\_FIL[1]} & 45 & \texttt{TEC2\_COL[2]} & 47 \\
+    \texttt{TEC1\_FIL[2]} & 42 & \texttt{TEC2\_COL[3]} & 48 \\
+    \texttt{TEC1\_FIL[3]} & 43 & \texttt{AUDIO\_PWM} & 93 \\
+    \texttt{TEC1\_COL[0]} & 40 & & \\
+    \texttt{TEC1\_COL[1]} & 41 & & \\
+    \texttt{TEC1\_COL[2]} & 31 & & \\
+    \texttt{TEC1\_COL[3]} & 25 & & \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Datos de las hojas de datos}
+\label{anx:datos}
+
+\begin{table}[H]
+  \centering\small
+  \caption{Datos que se tomaron de las hojas de datos y de la tarjeta.}
+  \begin{tabularx}{\linewidth}{lX}
+    \toprule
+    Componente & Datos usados en el diseño \\
+    \midrule
+    Cyclone II EP2C5T144C8 & 4\,608 elementos lógicos, 26 bloques M4K (119\,808 bits), 13 multiplicadores de 18\,$\times$\,18 (26 de 9\,$\times$\,9), 2 PLL, 89 pines de usuario, grado de velocidad 8, núcleo a 1.2 V y E/S a 3.3 V \\
+    Tarjeta EP2C5T144 & Oscilador de 50 MHz en el pin 17, botón en el pin 144, LEDs D2, D4 y D5 en los pines 3, 7 y 9, memoria EPCS4, conector JTAG; pines 26 y 81 unidos a 1.2 V \\
+    PAM8403 (módulo HW-012) & Amplificador clase D estéreo, alimentación de 2.5 a 5.5 V, ganancia fija de 24 dB, salidas en puente, 3 W por canal en 4\,$\Omega$ \\
+    Teclado de membrana 4\,$\times$\,4 & 8 hilos (4 filas y 4 columnas), sin diodos, pin 1 del conector a la derecha visto de frente \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Las fuentes de estos datos están en las referencias.
+
+\end{appendices}
+
+\section*{Referencias}
+\addcontentsline{toc}{section}{Referencias}
+
+\begin{enumerate}
+  \item Intel, \emph{Cyclone II Device Handbook}.
+    \url{https://www.intel.com/content/www/us/en/content-details/654376/cyclone-ii-device-handbook.html}
+  \item Diodes Incorporated, \emph{PAM8403: Filterless 3W Class-D Stereo Audio Amplifier}.
+    \url{https://www.diodes.com/part/view/PAM8403}
+  \item Altera, \emph{Quartus II Web Edition Design Software Version 13.0sp1 for Linux}.
+    \url{https://www.altera.com/downloads/fpga-development-tools/quartus-ii-web-edition-design-software-version-13-0sp1-linux}
+  \item GHDL, documentación.
+    \url{https://ghdl.github.io/ghdl/}
+  \item GTKWave, visor de formas de onda.
+    \url{https://gtkwave.sourceforge.net/}
+\end{enumerate}
+
+\end{document}
